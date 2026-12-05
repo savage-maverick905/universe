@@ -11,6 +11,7 @@ import { dataRoutes } from './routes/data.js';
 import { planningRoutes } from './routes/planning.js';
 import { insightRoutes } from './routes/insights.js';
 import { portabilityRoutes } from './routes/portability.js';
+import { bulkRoutes } from './routes/bulk.js';
 import { assistantRoutes } from './routes/assistant.js';
 import { hubRoutes } from './routes/hub.js';
 
@@ -29,5 +30,5 @@ export function register({ router, services: s }) {
     return handler({ ...ctx, sec });
   };
   const fx = { router, s, store, pins, txn, guard, ipLimit, tooMany, P };
-  securityRoutes(fx); dataRoutes(fx); planningRoutes(fx); insightRoutes(fx); portabilityRoutes(fx); assistantRoutes(fx); hubRoutes(fx);
+  securityRoutes(fx); dataRoutes(fx); planningRoutes(fx); insightRoutes(fx); portabilityRoutes(fx); bulkRoutes(fx); assistantRoutes(fx); hubRoutes(fx);
 }

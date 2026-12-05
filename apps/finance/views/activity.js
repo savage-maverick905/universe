@@ -27,7 +27,8 @@ export async function render({ frame, goto, rest, openAdd }) {
     sel('sort', [{ value: 'date', label: 'Sort: date' }, { value: 'amount', label: 'Sort: amount' }], 'Sort by'));
   more.addEventListener('click', () => load(false));
   const add = () => txnSheet({ onDone: () => load(true) });
-  frame('activity', h('div', { class: 'page-head' }, h('h1', {}, 'Activity'), h('button', { class: 'btn small', onclick: add }, icon('plus'), 'Add')), search, filters, list, h('div', { class: 'row center' }, more), count,
+  const many = async () => { const m = await import('./bulk.js'); m.bulkSheet({ onDone: () => load(true) }); }; // loaded only when used
+  frame('activity', h('div', { class: 'page-head' }, h('h1', {}, 'Activity'), h('div', { class: 'row' }, h('button', { class: 'btn small ghost', onclick: many, title: 'Paste or type many transactions at once' }, icon('table'), 'Add many'), h('button', { class: 'btn small', onclick: add }, icon('plus'), 'Add'))), search, filters, list, h('div', { class: 'row center' }, more), count,
     h('button', { class: 'fab', 'aria-label': 'Add transaction', onclick: add }, icon('plus')));
   await load(true);
   if (openAdd) add(); if (rest?.[0]) detail(rest[0]);

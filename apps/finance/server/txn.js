@@ -119,11 +119,11 @@ export function makeTxnService(store) {
 
   // Idempotent insert. MUST be called inside storage.transaction (so a failure undoes everything, including callers' other writes).
   // The same key + same content returns the original transaction; the same key with different content is refused.
-  async function insertTx(user, raw, { source = 'manual', key, allowDebt = false, debtId = null, extra = {} } = {}) {
+  async function insertTx(user, raw, { source = 'manual', key, allowDebt = false, debtId = null, extra = {}, ctx: shared = null } = {}) {
     const idempotencyKey = key ?? raw.idempotencyKey;
     if (typeof idempotencyKey !== 'string' || idempotencyKey.length < 8 || idempotencyKey.length > 100) throw badRequest('idempotencyKey (8-100 characters) is required so a retry can never create a duplicate', 'idempotency_required');
     const { idempotencyKey: _k, ...body } = raw;
-    const ctx = await context(user.id, { refundOf: body.refundOf, debtId });
+    const ctx = shared ?? await context(user.id, { refundOf: body.refundOf, debtId }); // bulk callers load the context once and share it
     const iid = idemId(user.id, idempotencyKey), prior = await col.idem.get(iid), doc = build(ctx, body, { allowDebt });
     if (prior) {
       if (prior.fingerprint !== fingerprint(doc)) throw new HttpError(422, 'That idempotency key was already used for a different transaction.', 'idempotency_mismatch');

@@ -90,3 +90,20 @@ dialog details { margin-top: .9rem; }
 .insight:first-of-type { margin-top: .3rem; } .insight b, .insight small { display: block; } .insight b { font-weight: 500; font-size: .9rem; } .insight small { color: var(--dim); font-size: .8rem; margin-top: .15rem; }
 .insight.bad { border-left-color: var(--bad); } .insight.warn { border-left-color: var(--orange); } .insight.good { border-left-color: #3DD68C; } .insight.info { border-left-color: #4DA3FF; }
 .smart-note { margin: .2rem 0 0; color: var(--orange-light); }
+
+/* ----- Add many (bulk) and the Home catch-up card ----- */
+.card.catchup { border-color: var(--orange); background: linear-gradient(180deg, var(--orange-soft), var(--card) 70%); }
+.card.catchup h3 { display: flex; align-items: center; gap: .4rem; } .card.catchup p { margin: .35rem 0 .6rem; } .card.catchup .fine { margin-top: -.3rem; }
+.bulk-sum { margin: .8rem 0 .5rem; font-size: .9rem; font-weight: 500; font-variant-numeric: tabular-nums; }
+.bulk-list { display: grid; gap: .6rem; margin: .6rem 0; }
+.bulk-row { display: grid; gap: .45rem; padding: .7rem; background: var(--bg2); border: 1px solid var(--line); border-radius: 14px; border-left: 3px solid var(--line-strong); }
+.bulk-row.bad { border-left-color: var(--bad); } .bulk-row.skip { opacity: .55; border-left-style: dashed; }
+.bulk-line { display: grid; grid-template-columns: 1fr auto auto; gap: .45rem; align-items: center; } .bulk-line .btn { min-height: 2.6rem; }
+.bulk-row input, .bulk-row select { margin: 0; min-width: 0; }
+.bulk-kind { min-width: 3.4rem; min-height: 2.6rem; padding: 0 .8rem; font: 600 .85rem var(--font); color: var(--text); background: var(--raise); border: 1px solid var(--line-strong); border-radius: 12px; cursor: pointer; }
+.bulk-kind.income { color: #3DD68C; border-color: #3DD68C; } .bulk-kind.expense { color: var(--orange-light); }
+.bulk-status { display: flex; flex-wrap: wrap; align-items: baseline; gap: .15rem .4rem; font-size: .8rem; } .bulk-status[hidden] { display: none; }
+.bulk-warn { color: var(--orange-light); }
+.bulk-link { padding: .35rem .2rem; font: 500 .8rem var(--font); color: var(--orange-light); background: none; border: 0; text-decoration: underline; cursor: pointer; }
+.bulk-skipped { margin: .6rem 0; } .bulk-skipped summary { cursor: pointer; font-size: .85rem; color: var(--dim); } .bulk-skipped .fine { margin: .25rem 0 0; }
+.page-head > .row { display: flex; flex-wrap: nowrap; gap: .5rem; flex-shrink: 0; margin-top: 0; }
