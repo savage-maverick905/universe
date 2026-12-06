@@ -126,3 +126,55 @@ test('Add many: choosing a statement file fills the sheet with its rows, and one
     assert.equal(done, 1);
   } finally { globalThis.fetch = realFetch; }
 });
+
+test('Bank alerts (Android app): Home offers them, the sheet turns them into rows with the right accounts and ONE transfer, and only handled alerts are forgotten (fake DOM and fake Android bridge, real API)', async () => {
+  const t = await startTestApp({}, { providers: { fake: { id: 'fake', async chat() { return { content: 'hello', toolCalls: [], usage: null }; } } } });
+  const admin = await t.login('admin@example.com', 'correct-horse-battery'); await t.request('POST', '/api/apps/finance/install', { cookie: admin.cookie });
+  const su = await t.request('POST', '/api/apps/finance/pin/setup', { cookie: admin.cookie, body: { pin: '482915', confirm: '482915' } });
+  const jar = `${admin.cookie}; ${su.headers.get('set-cookie').split(';')[0]}`, realFetch = fetch;
+  const api = (m, p, b) => t.request(m, `/api/apps/finance${p}`, { cookie: jar, body: b });
+  globalThis.fetch = async (url, init = {}) => realFetch(String(url).startsWith('/') ? `http://127.0.0.1:${t.app.server.address().port}${url}` : url, { ...init, headers: { ...(init.headers || {}), Cookie: jar } });
+  const T = Date.now() - 3 * 864e5, dropped = []; let enabled = false;
+  const store = [
+    { id: 'a', app: 'OPay', title: 'Incoming Transfer Successful', text: 'PROSPER UGBEDEOJO UFARUNA has sent you ₦100.00.  Get up to 6% bonus on OPay Airtime.', ts: T + 40_000 },
+    { id: 'b', app: 'PalmPay', title: 'Transfer Successful', text: 'Your transfer of NGN 100.00 to PROSPER UGBE-DEOJO UFARUNA(OPay) has been confirmed by the beneficiary bank.', ts: T },
+    { id: 'c', app: 'Moniepoint', title: 'Debit alert', text: 'Your account 596****531 was debited NGN400.00 for TRANSFER TO POS Transfer-AWOSANYA MERCY FOLUKE Moniepoint MFB *****86341/TRF|2MPT9b1qw|2129165390181867520. View in your Personal Banking app', ts: T + 3_600_000 },
+    { id: 'd', app: 'Moniepoint', title: "Congratulations, you've been rewarded", text: "Dear Gideon, you've received ₦10 in your rewards wallet", ts: T + 5_000_000 },
+    { id: 'e', app: 'Pinterest', title: 'Still searching?', text: 'Explore ideas ₦1', ts: T },
+  ];
+  globalThis.UniverseNative = {
+    captureStatus: () => JSON.stringify({ supported: true, enabled, count: store.length, watch: ['opay', 'palmpay', 'moniepoint', 'momo'] }),
+    captureList: () => JSON.stringify(store), captureWatch() {}, captureOpen() {}, captureClear() { store.length = 0; },
+    captureDrop: (ids) => { for (const id of JSON.parse(ids)) { dropped.push(id); const i = store.findIndex((x) => x.id === id); if (i >= 0) store.splice(i, 1); } },
+  };
+  try {
+    const palm = (await api('POST', '/accounts', { name: 'PalmPay', openingBalance: '10,000' })).json.account, opay = (await api('POST', '/accounts', { name: 'OPay', openingBalance: '0' })).json.account, biz = (await api('POST', '/accounts', { name: 'Business', openingBalance: '5,000' })).json.account;
+    (await import('../apps/finance/lib/api.js')).clearCache();
+    const { loadBase } = await import('../apps/finance/lib/forms.js'); const { setCurrencies } = await import('../apps/finance/lib/fmt.js'); const S = await loadBase(); setCurrencies(S.meta.currencies);
+    const walk = (el, fn) => { fn(el); for (const c of el.children || []) if (c && c.nodeType === 1) walk(c, fn); };
+    const find = (root, pred) => { let hit = null; walk(root, (e) => { if (!hit && pred(e)) hit = e; }); return hit; };
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const home = async () => { const shown = []; await (await import('../apps/finance/views/home.js')).render({ frame: (page, ...c) => shown.push(c.flat(6).map(text).join(' ')), goto() {}, state: {} }); return shown[0]; };
+
+    assert.match(await home(), /Track from your alerts/, 'switched off: invites you to set it up');
+    const setupDlg = (await import('../apps/finance/views/capture.js')).captureSheet({}); assert.match(setupDlg.textContent, /Notification access is OFF[\s\S]*Allow restricted settings/);
+    enabled = true; assert.match((await import('../apps/finance/views/capture.js')).captureSheet({}).textContent, /Notification access is ON[\s\S]*3 alerts waiting/);
+    assert.match(await home(), /3 detected from your alerts/);
+
+    const { bulkSheet } = await import('../apps/finance/views/bulk.js'); let done = 0;
+    const dlg = bulkSheet({ notices: true, onDone: () => { done++; } }); await wait(900);
+    assert.match(dlg.textContent, /1 alert to check[\s\S]*reward or a promotion/);
+    assert.match(find(dlg, (e) => e.className === 'bulk-sum' && /ready|to fix/.test(e.textContent)).textContent, /1 to fix/, 'the Moniepoint alert has no account called Moniepoint, so it is not put in a default one');
+    assert.ok(!find(dlg, (e) => e.tag === 'button' && /^Save \d/.test(e.textContent)), 'Save stays off until every row has an account');
+    const acctSel = find(dlg, (e) => e.tag === 'select' && e.attrs['aria-label'] === 'Account'); acctSel.value = biz.id; acctSel.listeners.change[0](); await wait(900);
+    const sum = find(dlg, (e) => e.className === 'bulk-sum' && /ready/.test(e.textContent)).textContent; assert.match(sum, /2 rows ready/); assert.match(sum, /1 transfer/);
+    assert.ok(find(dlg, (e) => e.tag === 'select' && e.attrs['aria-label'] === 'From account') && find(dlg, (e) => e.tag === 'select' && e.attrs['aria-label'] === 'To account'), 'the PalmPay and OPay alerts are one transfer with a from and a to');
+    await find(dlg, (e) => e.tag === 'button' && /^Save 2 transactions$/.test(e.textContent)).listeners.click[0](); await wait(300);
+
+    const list = (await api('GET', '/transactions?limit=50')).json; assert.equal(list.total, 2); assert.deepEqual(list.items.map((x) => x.type).sort(), ['expense', 'transfer']);
+    assert.equal((await api('GET', `/accounts/${palm.id}`)).json.account.balanceMinor, 9900_00); assert.equal((await api('GET', `/accounts/${opay.id}`)).json.account.balanceMinor, 100_00); assert.equal((await api('GET', `/accounts/${biz.id}`)).json.account.balanceMinor, 4600_00);
+    assert.deepEqual(dropped.sort(), ['a', 'b', 'c', 'e'], 'handled and unrelated alerts are forgotten; the unchecked reward stays'); assert.deepEqual(store.map((x) => x.id), ['d']); assert.equal(done, 1);
+    (await import('../apps/finance/lib/api.js')).clearCache(); assert.match(await home(), /1 detected from your alerts/);
+  } finally { globalThis.fetch = realFetch; delete globalThis.UniverseNative; }
+});
+

@@ -71,14 +71,14 @@ test('bulk: preview checks every row, finds duplicates and suggestions, adds the
     { date: d2, type: 'income', amount: '20,000', description: 'Gift' },
     { date: d2, type: 'expense', amount: 'abc', description: 'bad amount' },
     { date: '', type: 'expense', amount: '10' },
-    { date: d2, type: 'transfer', amount: '10' },
+    { date: d2, type: 'refund', amount: '10' },
   ];
   const r = await call('POST', '/transactions/bulk', { rows, accountId: acct.id, dryRun: true });
   assert.equal(r.status, 200, r.text);
   const j = r.json; assert.equal(j.applied, false); assert.equal(j.total, 7); assert.equal(j.valid, 4); assert.equal(j.invalid, 3); assert.equal(j.duplicates, 2);
   assert.equal(j.rows[0].duplicate, 'existing'); assert.equal(j.rows[1].duplicate, null); assert.equal(j.rows[2].duplicate, 'batch'); assert.equal(j.rows[2].duplicateOfRow, 2);
   assert.equal(j.rows[1].suggestion.categoryId, groceries);
-  assert.ok(j.rows[4].errors.length && j.rows[5].errors[0] === 'Choose a date' && /income and expenses/.test(j.rows[6].errors[0]));
+  assert.ok(j.rows[4].errors.length && j.rows[5].errors[0] === 'Choose a date' && /income, expenses and transfers/.test(j.rows[6].errors[0]));
   assert.deepEqual(j.totals.NGN, { income: 2000000, expense: 4000 * 100 + 1500 * 100 * 2 }); // integer kobo, added by the server
   assert.equal((await call('GET', '/transactions')).json.total, 1, 'a preview saves nothing');
 });
@@ -137,4 +137,23 @@ test('gaps: finds quiet stretches, flags one that runs to today, and ignores the
   await add(2); await add(1); await add(0); // now the gap closes up to 3 days ago and nothing is ongoing
   const g2 = (await call('GET', '/smart/gaps')).json;
   assert.ok(!g2.stretches.some((s) => s.ongoing)); assert.equal(g2.stretches[0].to, daysAgo(today, 3));
+});
+
+test('bulk: transfers between your own accounts are saved as ONE move (both balances change), and a missing or same destination is refused', async () => {
+  const { call } = await setup();
+  const a = (await call('POST', '/accounts', { name: 'PalmPay', openingBalance: '10,000' })).json.account, b = (await call('POST', '/accounts', { name: 'OPay', openingBalance: '0' })).json.account, today = (await call('GET', '/meta')).json.today;
+  const mv = { date: today, type: 'transfer', amount: '100', description: 'PalmPay to OPay', accountId: a.id, toAccountId: b.id };
+  const pre = (await call('POST', '/transactions/bulk', { rows: [mv, { ...mv, toAccountId: undefined }, { ...mv, toAccountId: a.id }, { ...mv, amount: '5', type: 'expense' }], accountId: a.id, dryRun: true })).json;
+  assert.equal(pre.valid, 1); assert.equal(pre.invalid, 3); assert.equal(pre.transfers, 1); assert.match(pre.rows[1].errors[0], /account the money goes to/); assert.match(pre.rows[2].errors[0], /two different accounts/); assert.match(pre.rows[3].errors[0], /Only transfers have a destination/);
+  const r = await call('POST', '/transactions/bulk', { rows: [mv], accountId: a.id, batchId: 'move-batch-0001', confirm: true, source: 'statement' }); assert.equal(r.json.created, 1);
+  assert.equal((await call('GET', `/accounts/${a.id}`)).json.account.balanceMinor, 9900_00); assert.equal((await call('GET', `/accounts/${b.id}`)).json.account.balanceMinor, 100_00);
+  assert.equal((await call('GET', '/transactions')).json.total, 1, 'one transaction, not two');
+});
+
+test('bulk: the same amount on the same day in the same account is flagged "similar" even when it is described differently (a notification vs a statement)', async () => {
+  const { call } = await setup();
+  const acct = (await call('POST', '/accounts', { name: 'Moniepoint', openingBalance: '5,000' })).json.account, today = (await call('GET', '/meta')).json.today;
+  await call('POST', '/transactions', { type: 'expense', amount: '400', accountId: acct.id, date: today, description: 'TRANSFER TO POS Transfer-AWOSANYA', idempotencyKey: 'sim-seed-0001' });
+  const r = (await call('POST', '/transactions/bulk', { rows: [{ date: today, type: 'expense', amount: '400.00', description: 'Debit alert' }, { date: today, type: 'expense', amount: '401', description: 'Debit alert' }, { date: today, type: 'income', amount: '400', description: 'x' }], accountId: acct.id, dryRun: true })).json;
+  assert.deepEqual(r.rows.map((x) => x.duplicate), ['similar', null, null]); assert.equal(r.duplicates, 1);
 });

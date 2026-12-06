@@ -4,6 +4,7 @@ import { money, day, signedFor, TYPE_LABEL } from '../lib/fmt.js';
 import { barChart } from '../lib/charts.js';
 import { progress } from '../lib/charts.js';
 import { icon } from '/shared/icons.js';
+import { captureStatus, pending } from '../lib/capture.js';
 
 export const txnRow = (t, { onclick, acctId } = {}) => {
   const v = signedFor(t, acctId), cls = t.type === 'transfer' ? 'neutral' : v > 0 ? 'pos' : 'neg';
@@ -26,6 +27,13 @@ export async function render({ frame, goto, openAdd }) {
     h('p', {}, gap.ongoing ? `Nothing recorded for ${gap.days} days, since ${day(gap.from, S.today)}.` : `Nothing recorded ${day(gap.from, S.today)} to ${day(gap.to, S.today)} (${gap.days} days).`),
     h('p', { class: 'fine' }, 'Paste your notes and add them all in one go.'),
     h('button', { class: 'btn small', onclick: async () => { const m = await import('./bulk.js'); m.bulkSheet({ from: gap.from, to: gap.to, onDone: () => goto('#/') }); } }, icon('table'), 'Add missing transactions')) : null;
+  // Android app only: bank and wallet alerts waiting for review, or an invitation to switch the feature on. A browser shows neither.
+  const cap = captureStatus(), wait = cap.supported && cap.enabled ? pending() : null;
+  const setup = async () => { const m = await import('./capture.js'); m.captureSheet({ onChange: () => goto('#/') }); };
+  const alerts = !cap.supported ? null : !cap.enabled
+    ? h('div', { class: 'card catchup' }, h('h3', {}, icon('phone', 16), ' Track from your alerts'), h('p', {}, 'Orbit can notice OPay, PalmPay and Moniepoint transaction alerts and keep them here until you review and save them.'), h('button', { class: 'btn small', onclick: setup }, 'Set up'))
+    : wait.count ? h('div', { class: 'card catchup' }, h('h3', {}, icon('phone', 16), ` ${wait.count} detected from your alerts`), h('p', {}, 'Waiting for you to pick the account and category and save.'),
+      h('div', { class: 'row' }, h('button', { class: 'btn small', onclick: async () => { const m = await import('./bulk.js'); m.bulkSheet({ notices: true, onDone: () => goto('#/') }); } }, 'Review'), h('button', { class: 'btn small ghost', onclick: setup }, 'Manage'))) : null;
   const empty = !S.accounts.length ? emptyState('Start with an account', 'Add the places your money lives: cash, OPay, PalmPay, Moniepoint, your bank.', h('a', { class: 'btn small', href: '#/accounts' }, 'Add account')) : null;
   const chart = h('div', { class: 'card' }, h('div', { class: 'card-h' }, h('h3', {}, 'Last 30 days'), h('div', { class: 'legend' }, h('i', { class: 'b' }), 'Income', h('i', { class: 'o' }), 'Spent')), tr.points.length ? barChart(tr.points, cur) : h('p', { class: 'muted' }, 'No activity in this period yet.'));
   const budgets = d.budgets.length ? h('div', { class: 'card' }, h('h3', {}, 'Budgets'), d.budgets.map((b) => h('div', { class: 'brow' }, h('div', { class: 'line' }, h('span', {}, b.categoryPath), h('b', { class: b.state }, `${money(b.spentMinor, b.currency)} / ${money(b.availableMinor, b.currency)}`)), progress(b.percent, b.state)))) : null;
@@ -34,6 +42,6 @@ export async function render({ frame, goto, openAdd }) {
   const goals = d.goals.length ? h('div', { class: 'card' }, h('h3', {}, 'Goals'), d.goals.map((g) => h('div', { class: 'brow' }, h('div', { class: 'line' }, h('span', {}, g.name), h('b', {}, `${g.percent}%`)), progress(g.percent)))) : null;
   const recent = h('div', { class: 'card' }, h('div', { class: 'line' }, h('h3', {}, 'Recent'), h('a', { href: '#/activity' }, 'See all')), d.recent.length ? d.recent.map((t) => txnRow(t, { onclick: () => goto(`#/activity/${t.id}`) })) : h('p', { class: 'muted' }, 'Nothing yet. Tap + to add your first transaction.'));
   const note = d.coverage.uncategorised ? h('p', { class: 'fine' }, `${d.coverage.uncategorised} transactions have no category, so category reports are incomplete.`) : null;
-  frame('home', h('div', { class: 'page-head' }, h('h1', {}, 'Orbit')), hero, empty, stats, h('div', { class: 'grid' }, catchup, smart, chart, budgets, upcoming, debts, goals, recent), note,
+  frame('home', h('div', { class: 'page-head' }, h('h1', {}, 'Orbit')), hero, empty, stats, h('div', { class: 'grid' }, alerts, catchup, smart, chart, budgets, upcoming, debts, goals, recent), note,
     S.accounts.length ? h('button', { class: 'fab', 'aria-label': 'Add transaction', onclick: () => txnSheet({ onDone: () => goto('#/') }) }, icon('plus')) : null);
 }

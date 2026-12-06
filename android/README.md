@@ -25,6 +25,12 @@ Jupiter reports what is playing to the shell; the shell shows a media notificati
 ## Notifications
 Nova and Orbit nudges become real Android notifications, checked every minute while the app is open and about every 15 minutes in the background. The Universe APK covers any app whose own APK is not installed. Inventory, Pulsar and Jupiter have no server-side nudge feed yet.
 
+## Orbit: bank and wallet alerts
+The Orbit APK (and only Orbit) declares a notification listener (`BankListener.java`, `app/src/finance/AndroidManifest.xml`). After you switch on **Notification access** for Orbit it keeps the raw title and text of alerts from the apps you choose (OPay, PalmPay, Moniepoint, MoMo) that mention an amount, for 45 days, in the app's private storage (`Capture.java`). Orbit's web code reads them through `window.UniverseNative.capture*` (`Bridge.java`), turns them into transactions and asks you to review them; see `apps/finance/README.md`. Apps are matched by the name shown on the phone (or their package id), so no package ids are hard-coded.
+- **Sideloaded APKs:** Android 13+ greys out the Notification access switch for apps installed outside the Play Store. Orbit's setup screen explains the fix: App info > three dots > **Allow restricted settings**.
+- **Battery:** Tecno / Infinix / Xiaomi phones may stop background apps, so some alerts can be missed. Set Orbit to **Unrestricted** under battery. A statement import covers any gaps.
+- Rebuild and reinstall the Orbit APK once for this (version 2.1.0); the other APKs are unchanged in behaviour.
+
 ## Known limits
 - **Never compiled here** (no Android SDK). Expect to fix small things on the first build; the workflow log says what.
 - If Android kills the app process, the music stops and the player widgets show the last track until you reopen Jupiter.

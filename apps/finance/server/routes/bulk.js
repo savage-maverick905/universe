@@ -10,7 +10,7 @@ import { byId, pathOf } from '../categories.js';
 import { suggest } from '../smart.js';
 
 export const BULK_MAX = 500;
-const ROW_KEYS = ['date', 'type', 'amount', 'description', 'counterparty', 'categoryId', 'accountId', 'notes', 'tags'];
+const ROW_KEYS = ['date', 'type', 'amount', 'description', 'counterparty', 'categoryId', 'accountId', 'toAccountId', 'notes', 'tags'];
 const TOP = ['rows', 'accountId', 'batchId', 'confirm', 'dryRun', 'source'];
 const sig = (a, d, m, t, desc) => createHash('sha1').update([a, d, m, t, String(desc || '').toLowerCase().replace(/\s+/g, ' ').trim()].join('|')).digest('hex');
 
@@ -23,22 +23,24 @@ export function bulkRoutes({ router, s, store, txn, guard, P }) {
     if (!Array.isArray(b.rows) || !b.rows.length) throw badRequest('Add at least one row', 'validation_error');
     if (b.rows.length > BULK_MAX) throw badRequest(`Add at most ${BULK_MAX} transactions at a time. Split them into two batches.`, 'too_many_rows');
     const ctx = await txn.context(user.id), txns = await all(col.txns, user.id), cm = byId(ctx.cats);
-    const seen = new Map(txns.filter((t) => t.status !== 'voided').map((t) => [sig(t.accountId, t.localDate, t.amountMinor, t.type, t.description), null]));
+    const live = txns.filter((t) => t.status !== 'voided');
+    const seen = new Map(live.map((t) => [sig(t.accountId, t.localDate, t.amountMinor, t.type, `${t.description}>${t.toAccountId || ''}`), null]));
+    const loose = new Set(live.map((t) => `${t.accountId}|${t.localDate}|${t.amountMinor}|${t.type}`)); // same account, day and amount, whatever it is called
     const rows = b.rows.map((r, i) => {
       const out = { row: i + 1, errors: [], raw: null, doc: null };
       try {
         v.object(r, `Row ${i + 1}`); allowKeys(r, ROW_KEYS);
         const type = r.type ?? 'expense';
-        if (!['income', 'expense'].includes(type)) throw badRequest('Only income and expenses can be added in bulk. Add transfers one at a time.', 'validation_error');
+        if (!['income', 'expense', 'transfer'].includes(type)) throw badRequest('Only income, expenses and transfers can be added in bulk. Add refunds and adjustments one at a time.', 'validation_error');
         const text = (x) => (x == null ? '' : String(x));
-        out.raw = { type, accountId: r.accountId || b.accountId, amount: text(r.amount).trim(), date: r.date || undefined, description: text(r.description), counterparty: text(r.counterparty), notes: text(r.notes), tags: Array.isArray(r.tags) ? r.tags : [], categoryId: r.categoryId || null };
+        out.raw = { type, accountId: r.accountId || b.accountId, amount: text(r.amount).trim(), date: r.date || undefined, description: text(r.description), counterparty: text(r.counterparty), notes: text(r.notes), tags: Array.isArray(r.tags) ? r.tags : [], categoryId: r.categoryId || null, toAccountId: r.toAccountId || undefined };
         if (!r.date) throw badRequest('Choose a date', 'invalid_date');
         if (!out.raw.amount) throw badRequest('Enter an amount', 'invalid_amount');
         out.doc = txn.build(ctx, out.raw);
-        const k = sig(out.doc.accountId, out.doc.localDate, out.doc.amountMinor, out.doc.type, out.doc.description);
+        const k = sig(out.doc.accountId, out.doc.localDate, out.doc.amountMinor, out.doc.type, `${out.doc.description}>${out.doc.toAccountId || ''}`);
         if (seen.has(k)) { const first = seen.get(k); if (first == null) out.duplicate = 'existing'; else { out.duplicate = 'batch'; out.duplicateOfRow = first; } } // already recorded, or an earlier row of this batch
-        else seen.set(k, i + 1);
-        if (!out.doc.categoryId && out.doc.description) {
+        else { seen.set(k, i + 1); if (loose.has(`${out.doc.accountId}|${out.doc.localDate}|${out.doc.amountMinor}|${out.doc.type}`)) out.duplicate = 'similar'; } // e.g. the same payment from a notification and from a statement
+        if (type !== 'transfer' && !out.doc.categoryId && out.doc.description) {
           const sg = suggest(txns, out.doc.description, type), c = sg?.categoryId && cm.get(sg.categoryId);
           if (c && !c.archived && c.kind === type) out.suggestion = { categoryId: c.id, categoryPath: pathOf(cm, c.id) };
         }
@@ -54,10 +56,11 @@ export function bulkRoutes({ router, s, store, txn, guard, P }) {
 
     if (b.dryRun || b.confirm !== true) {
       const totals = {}; // money is added up here, in integer minor units, never in the browser
-      for (const r of good) { const t = (totals[r.doc.currency] ||= { income: 0, expense: 0 }); t[r.doc.type] += r.doc.amountMinor; }
+      let moves = 0;
+      for (const r of good) { if (r.doc.type === 'transfer') { moves++; continue; } const t = (totals[r.doc.currency] ||= { income: 0, expense: 0 }); t[r.doc.type] += r.doc.amountMinor; }
       return {
-        applied: false, total: rows.length, valid: good.length, invalid: bad.length, duplicates: good.filter((r) => r.duplicate).length, totals,
-        rows: rows.map((r) => ({ row: r.row, errors: r.errors, duplicate: r.duplicate ?? null, duplicateOfRow: r.duplicateOfRow ?? null, suggestion: r.suggestion ?? null, localDate: r.doc?.localDate ?? null, amountMinor: r.doc?.amountMinor ?? null, currency: r.doc?.currency ?? null })),
+        applied: false, total: rows.length, valid: good.length, invalid: bad.length, duplicates: good.filter((r) => r.duplicate).length, totals, transfers: moves,
+        rows: rows.map((r) => ({ row: r.row, errors: r.errors, duplicate: r.duplicate ?? null, duplicateOfRow: r.duplicateOfRow ?? null, suggestion: r.suggestion ?? null, type: r.doc?.type ?? null, localDate: r.doc?.localDate ?? null, amountMinor: r.doc?.amountMinor ?? null, currency: r.doc?.currency ?? null })),
         note: 'Nothing was saved. Send confirm: true (with a batchId) to save these rows.',
       };
     }
@@ -75,7 +78,7 @@ export function bulkRoutes({ router, s, store, txn, guard, P }) {
       return { created, replayed };
     });
     const warnings = [], seenAcct = new Set();
-    for (const r of good) if (!seenAcct.has(r.doc.accountId)) { seenAcct.add(r.doc.accountId); warnings.push(...(await txn.warningsFor(user.id, { accountId: r.doc.accountId }))); }
+    for (const r of good) for (const id of [r.doc.accountId, r.doc.toAccountId]) if (id && !seenAcct.has(id)) { seenAcct.add(id); warnings.push(...(await txn.warningsFor(user.id, { accountId: id }))); }
     await s.audit.record({ actorId: user.id, action: 'finance.bulk_add', meta: { created: result.created } });
     return { applied: true, ...result, warnings };
   }), { bodyLimit: 1024 * 1024 });

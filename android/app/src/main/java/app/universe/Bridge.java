@@ -1,5 +1,8 @@
 package app.universe;
 
+import android.content.Intent;
+import android.net.Uri;
+import android.provider.Settings;
 import android.webkit.JavascriptInterface;
 import org.json.JSONObject;
 
@@ -38,6 +41,45 @@ public final class Bridge {
 
     @JavascriptInterface
     public void fileAbort(String token) { Files.abort(token); }
+
+    // ---- Orbit: transactions found in your bank / wallet notifications (see Capture.java and BankListener.java) ----
+    /** {supported, enabled, count, watch[]}. supported is false in every app except Orbit. */
+    @JavascriptInterface
+    public String captureStatus() { return Capture.supported() ? Capture.status(act.getApplicationContext()) : "{\"supported\":false}"; }
+
+    /** The raw alerts waiting for review: [{id, app, pkg, title, text, ts}]. */
+    @JavascriptInterface
+    public String captureList() { return Capture.supported() ? Capture.list(act.getApplicationContext()) : "[]"; }
+
+    /** Forgets alerts you dealt with (JSON array of ids). */
+    @JavascriptInterface
+    public void captureDrop(String idsJson) { if (Capture.supported()) Capture.drop(act.getApplicationContext(), idsJson); }
+
+    /** Which apps to watch: JSON array of "opay", "palmpay", "moniepoint", "momo". */
+    @JavascriptInterface
+    public void captureWatch(String json) { if (Capture.supported()) Capture.setWatched(act.getApplicationContext(), json); }
+
+    @JavascriptInterface
+    public void captureClear() { if (Capture.supported()) Capture.clear(act.getApplicationContext()); }
+
+    /** Opens Android's Notification access screen (where you switch Orbit on). what: "access", "battery" or "app". */
+    @JavascriptInterface
+    public void captureOpen(final String what) {
+        if (!Capture.supported()) return;
+        act.runOnUiThread(new Runnable() {
+            @Override public void run() {
+                try {
+                    Intent i;
+                    if ("battery".equals(what)) i = new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
+                    else if ("app".equals(what)) i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + act.getPackageName()));
+                    else i = new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS);
+                    act.startActivity(i);
+                } catch (Exception e) {
+                    try { act.startActivity(new Intent(Settings.ACTION_SETTINGS)); } catch (Exception ignored) { /* nothing more to try */ }
+                }
+            }
+        });
+    }
 
     /** Shows a notification: {id, app, title, body, url}. */
     @JavascriptInterface
