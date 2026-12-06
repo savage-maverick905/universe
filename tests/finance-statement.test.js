@@ -55,6 +55,15 @@ test('CSV: delimiters, quotes, a signed Amount column, and a statement with no s
   assert.deepEqual(typed.rows.map((r) => r.type), ['expense', 'income']);
   assert.deepEqual(parseCsvText('a,b\n"x ""y"" z",2\n'), [['a', 'b'], ['x "y" z', '2']]);
 });
+test('a REAL File object from the file picker works (browsers give File its own bytes() method, which once broke the reader)', async () => {
+  for (const f of ['wallet-debit-credit.pdf', 'debit-credit.xlsx']) {
+    const file = new File([bytes(f)], f); // exactly what <input type="file"> hands over
+    assert.equal(typeof file.bytes === 'function' || file.bytes === undefined, true);
+    const r = await readStatement(file, { today: TODAY }); assert.deepEqual(short(r.rows), want, f);
+  }
+  const fake = { name: 'x.csv', size: 36, bytes: async () => new Uint8Array(0), arrayBuffer: async () => new TextEncoder().encode('Date,Details,Debit\n2026-11-03,Rice,1500\n').buffer };
+  assert.equal((await readStatement(fake, { today: TODAY })).rows.length, 1, 'a bytes() METHOD is never mistaken for the bytes');
+});
 test('cells: amounts, dates (day first unless the file proves month first), and header words', () => {
   assert.deepEqual(['₦1,500.00', '(2,000.50)', '1,200.00 DR', '+300', '-45', 'NGN 10', '0.00', 'abc', ''].map((x) => parseAmount(x)?.value ?? null), ['1500.00', '2000.50', '1200.00', '300', '45', '10', '0.00', null, null]);
   assert.equal(parseAmount('(2,000.50)').neg, true); assert.equal(parseAmount('1,200.00 DR').flag, 'dr'); assert.equal(parseAmount('0.00').zero, true);

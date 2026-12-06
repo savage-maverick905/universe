@@ -164,9 +164,11 @@ function finish(segs, today, extra) {
 // readStatement(file | { name, bytes }, { today }) -> { rows, skipped, notes, source, text? }
 // A statement with no recognisable table gives rows: [] and `text`, the lines that were read, so you can fix them by hand.
 export async function readStatement(input, { today }) {
-  const size = input.size ?? input.bytes?.length ?? 0;
+  // `input` is a File chosen on the phone, or { name, bytes: Uint8Array } (tests). A real File has its OWN bytes() METHOD in newer browsers,
+  // so only a Uint8Array counts as ready-made bytes: anything else is read with arrayBuffer().
+  const ready = input.bytes instanceof Uint8Array ? input.bytes : null, size = input.size ?? ready?.length ?? 0;
   if (size > MAX_FILE) throw new Error('That file is too big. Use a statement under 15 MB.');
-  const bytes = input.bytes ?? new Uint8Array(await input.arrayBuffer()), name = String(input.name || '').toLowerCase();
+  const bytes = ready ?? new Uint8Array(await input.arrayBuffer()), name = String(input.name || '').toLowerCase();
   const magic = String.fromCharCode(...bytes.subarray(0, 5));
   if (magic.startsWith('%PDF') || /\.pdf$/.test(name)) {
     const pdf = await readPdf(bytes);
