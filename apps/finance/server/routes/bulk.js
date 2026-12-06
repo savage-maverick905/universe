@@ -9,9 +9,9 @@ import { todayIn, addDays } from '../dates.js';
 import { byId, pathOf } from '../categories.js';
 import { suggest } from '../smart.js';
 
-export const BULK_MAX = 300;
+export const BULK_MAX = 500;
 const ROW_KEYS = ['date', 'type', 'amount', 'description', 'counterparty', 'categoryId', 'accountId', 'notes', 'tags'];
-const TOP = ['rows', 'accountId', 'batchId', 'confirm', 'dryRun'];
+const TOP = ['rows', 'accountId', 'batchId', 'confirm', 'dryRun', 'source'];
 const sig = (a, d, m, t, desc) => createHash('sha1').update([a, d, m, t, String(desc || '').toLowerCase().replace(/\s+/g, ' ').trim()].join('|')).digest('hex');
 
 export function bulkRoutes({ router, s, store, txn, guard, P }) {
@@ -49,7 +49,7 @@ export function bulkRoutes({ router, s, store, txn, guard, P }) {
   }
 
   router.add('POST', `${P}/transactions/bulk`, use(async ({ user, body }) => {
-    const b = allowKeys(v.object(body), TOP), { rows, ctx } = await prepare(user, b);
+    const b = allowKeys(v.object(body), TOP), source = b.source === undefined ? 'bulk' : v.enum(b.source, 'source', ['bulk', 'statement']), { rows, ctx } = await prepare(user, b);
     const bad = rows.filter((r) => r.errors.length), good = rows.filter((r) => !r.errors.length);
 
     if (b.dryRun || b.confirm !== true) {
@@ -69,7 +69,7 @@ export function bulkRoutes({ router, s, store, txn, guard, P }) {
       let created = 0, replayed = 0;
       for (const r of good) {
         const key = `bulk:${createHash('sha1').update(`${b.batchId}:${r.row}`).digest('hex')}`;
-        const x = await txn.insertTx(user, r.raw, { key, source: 'bulk', ctx });
+        const x = await txn.insertTx(user, r.raw, { key, source, ctx });
         x.replayed ? replayed++ : created++;
       }
       return { created, replayed };

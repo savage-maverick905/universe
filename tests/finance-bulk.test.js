@@ -103,7 +103,7 @@ test('bulk: all or nothing, and it refuses unsafe requests', async () => {
   assert.equal((await call('GET', '/transactions')).json.total, 0, 'one bad row means none are saved');
   assert.equal((await call('POST', '/transactions/bulk', { rows: [ok], accountId: acct.id, confirm: true })).json.error.code, 'idempotency_required');
   assert.equal((await call('POST', '/transactions/bulk', { rows: [ok], accountId: acct.id, batchId: 'batch-0003-abcd' })).json.applied, false, 'without confirm: true it is only a preview');
-  assert.equal((await call('POST', '/transactions/bulk', { rows: Array(301).fill(ok), accountId: acct.id, dryRun: true })).json.error.code, 'too_many_rows');
+  assert.equal((await call('POST', '/transactions/bulk', { rows: Array(501).fill(ok), accountId: acct.id, dryRun: true })).json.error.code, 'too_many_rows');
   assert.equal((await call('POST', '/transactions/bulk', { rows: [], accountId: acct.id, dryRun: true })).status, 400);
   const sneaky = await call('POST', '/transactions/bulk', { rows: [{ ...ok, status: 'voided' }], accountId: acct.id, dryRun: true });
   assert.match(sneaky.json.rows[0].errors[0], /Unknown field/, 'an unknown field is a problem on that row');

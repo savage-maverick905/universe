@@ -1,0 +1,74 @@
+[
+ {
+  "date": "2026-11-03",
+  "description": "Transfer to ADA OBI",
+  "amount": "2500.00",
+  "type": "expense"
+ },
+ {
+  "date": "2026-11-03",
+  "description": "Airtime purchase MTN 08031234567",
+  "amount": "1000.00",
+  "type": "expense"
+ },
+ {
+  "date": "2026-11-04",
+  "description": "Salary from ACME LTD NOVEMBER",
+  "amount": "250000.00",
+  "type": "income"
+ },
+ {
+  "date": "2026-11-05",
+  "description": "POS payment SHOPRITE IKEJA CITY MALL LAGOS NIGERIA REF 99812",
+  "amount": "18400.50",
+  "type": "expense"
+ },
+ {
+  "date": "2026-11-06",
+  "description": "Transfer from CHIDI OKAFOR",
+  "amount": "15000.00",
+  "type": "income"
+ },
+ {
+  "date": "2026-11-07",
+  "description": "Bolt ride",
+  "amount": "3200.00",
+  "type": "expense"
+ },
+ {
+  "date": "2026-11-08",
+  "description": "DSTV subscription",
+  "amount": "9800.00",
+  "type": "expense"
+ },
+ {
+  "date": "2026-11-09",
+  "description": "Electricity token",
+  "amount": "5000.00",
+  "type": "expense"
+ },
+ {
+  "date": "2026-11-10",
+  "description": "Transfer to MUM",
+  "amount": "20000.00",
+  "type": "expense"
+ },
+ {
+  "date": "2026-11-11",
+  "description": "Refund from JUMIA",
+  "amount": "4500.00",
+  "type": "income"
+ },
+ {
+  "date": "2026-11-12",
+  "description": "Data bundle 5GB",
+  "amount": "2000.00",
+  "type": "expense"
+ },
+ {
+  "date": "2026-11-13",
+  "description": "Netflix",
+  "amount": "4400.00",
+  "type": "expense"
+ }
+]
