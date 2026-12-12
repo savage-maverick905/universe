@@ -1,4 +1,5 @@
 import '/shared/select.js';
+import { linkedLibrariesPanel } from '/shared/pulsar-links.js';
 // Jupiter: your own music, in your own pocket. Installable app with its own sign-in, mini-player, Now Playing, offline downloads and Nebula.
 import { api, h, toast, dialog, closer, B, sendBytes, fmtTime, fmtSize, setUnauthorizedHandler } from './services/api.js';
 import { icon } from '/shared/icons.js';
@@ -197,6 +198,7 @@ function homeView() {
     h('div', { class: `homehero ${mood}` }, h('h2', { class: 'greet' }, `${greet}, ${S.me.user.displayName.split(' ')[0]}`), h('p', { class: 'muted' }, S.tracks.length ? `${plural(S.tracks.length, 'song')} in your pocket. What are we playing?` : 'Let\'s make today amazing.'),
       S.tracks.length ? h('div', { class: 'heroact' }, h('button', { class: 'btn', onclick: () => pl.playList([...S.tracks].sort(() => Math.random() - 0.5), 0, { src: 'library', shuffle: true }) }, icon('shuffle'), 'Shuffle all'), S.meta?.can?.ai && !S.offlineMode ? h('button', { class: 'btn ghost', onclick: openNebula }, icon('sparkle'), 'Ask Nebula') : null) : null),
     card,
+    linkedLibrariesPanel('jupiter', { compact: true }),
     !S.tracks.length ? emptyState('Your library is empty. Add the music you own to start.', h('a', { class: 'btn', href: '#/upload' }, icon('upload'), 'Add music')) : null,
     S.tracks.length ? h('div', {}, h('h2', { class: 'sec' }, 'Quick Access'), h('div', { class: 'quick' }, quick.map(([ic, t, sub, c, fn]) => h('button', { class: 'qtile', onclick: fn }, h('span', { class: `qic ${c}` }, icon(ic)), h('span', { class: 'meta' }, h('b', {}, t), h('small', {}, sub)))))) : null,
     mixes.length ? h('div', {}, h('h2', { class: 'sec' }, 'Made for you'), h('div', { class: 'scroller' }, mixes.map(([t, sub, list, cls, shuf]) => h('button', { class: `mix ${cls}`, onclick: () => pl.playList(list, 0, { src: 'library', shuffle: shuf }) }, h('span', { class: 'mixic' }, icon('play')), h('b', {}, t), h('small', {}, sub), h('em', {}, plural(list.length, 'song')))))) : null,
@@ -454,7 +456,7 @@ async function moreView() {
   const u = await offline.usage().catch(() => ({ bytes: 0 })), row = (ic, label, val, fn) => h('button', { class: 'setrow', onclick: fn }, icon(ic), h('span', { class: 'meta' }, label), val ? h('span', { class: 'muted' }, val) : null, icon('chevright'));
   frame('more', h('div', { class: 'top' }, h('h1', {}, 'Settings')), h('div', { class: 'profile' }, h('img', { class: 'logo big', src: '/apps/jupiter/icons/icon-192.png', alt: '' }), h('div', { class: 'meta' }, h('b', {}, S.me.user.displayName), h('small', { class: 'muted' }, S.me.user.email || ''))),
     h('div', { class: 'setlist' }, row('download', 'Offline Downloads', plural(S.offline.size, 'song'), () => { location.hash = '#/downloads'; }), row('box', 'Storage Usage', `${fmtSize(S.used || 0)} / ${S.meta.libraryLimitMb} MB`, () => toast(`Library ${fmtSize(S.used || 0)}. On this device: ${fmtSize(u.bytes)} downloaded. Storage: ${S.meta.storage === 'github' ? 'private GitHub branch' : 'local files'}.`)),
-      S.meta.can.write ? row('upload', 'Add music', '', () => { location.hash = '#/upload'; }) : null, S.meta.can.ai ? row('sparkle', 'Ask Nebula', '', openNebula) : null, row('file', 'Export library list', 'no audio', async () => { const j = await api('GET', '/export'); h('a', { href: URL.createObjectURL(new Blob([JSON.stringify(j, null, 1)], { type: 'application/json' })), download: 'jupiter-library.json' }).click(); }),
+      S.meta.can.write ? row('upload', 'Add music', '', () => { location.hash = '#/upload'; }) : null, S.meta.can.ai ? row('sparkle', 'Ask Nebula', '', openNebula) : null, row('file', 'Export library list', 'no audio', async () => { try { const j = await api('GET', '/export'); await saveFile(JSON.stringify(j, null, 1), 'jupiter-library.json', 'application/json'); } catch (e) { toast(e.message || 'Could not export library list'); } }),
       S.meta.can.maintain ? row('settings', 'Storage upkeep', '', maintenance) : null, canPromptInstall() && !isStandalone() ? row('phone', 'Install Jupiter', '', promptInstall) : null, row('home', 'Universe dashboard', '', () => { location.href = '/dashboard/'; }), row('target', 'About Jupiter', 'v1.6.0', () => toast('Jupiter · part of Universe · Hie Technologies'))),
     h('button', { class: 'btn ghost danger wide', onclick: async () => { try { await rootApi('POST', '/api/auth/logout'); } catch { /* already out */ } S.me = null; boot(); } }, 'Sign Out'));
 }

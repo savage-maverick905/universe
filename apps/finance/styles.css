@@ -115,3 +115,54 @@ dialog details { margin-top: .9rem; }
 .bulk-checks { display: grid; gap: .6rem; margin: .8rem 0; } .bulk-checks .bulk-row { border-left-color: var(--orange); } .bulk-checks p { margin: 0; overflow-wrap: anywhere; }
 .steps { margin: .4rem 0 .8rem; padding-left: 1.2rem; font-size: .9rem; } .steps li { margin: .35rem 0; }
 .checks { display: flex; flex-wrap: wrap; gap: .5rem 1rem; margin: .3rem 0 .6rem; } label.check { display: inline-flex; align-items: center; gap: .35rem; margin: 0; }
+
+/* ===== Bank & Wallet Brand Badges + Picker ===== */
+.bank-ico {
+  position: relative;
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  width: 38px; height: 38px; border-radius: 12px;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.28), 0 4px 12px -4px rgba(0,0,0,.55);
+  overflow: hidden;
+}
+.bank-ico::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit;
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.16);
+  pointer-events: none;
+}
+.bank-ico.sm { width: 24px; height: 24px; border-radius: 7px; }
+.bank-ico.lg { width: 46px; height: 46px; border-radius: 14px; }
+.bank-svg { display: block; width: 100%; height: 100%; }
+.acc-head-title { display: flex; align-items: center; gap: .7rem; min-width: 0; }
+.acc-head-title h1 { margin: 0; }
+.txn .ico.cat-tinted { border: 1px solid color-mix(in srgb, currentColor 24%, transparent); }
+
+.bank-pick {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: .42rem;
+  max-height: 196px;
+  overflow-y: auto;
+  padding: .45rem;
+  border-radius: 12px;
+  background: var(--bg2);
+  border: 1px solid var(--line);
+  margin-top: .35rem;
+}
+.bank-pick-btn {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .28rem;
+  padding: .45rem .3rem; border-radius: 10px;
+  border: 1px solid transparent; background: transparent;
+  color: var(--dim); cursor: pointer; font: 500 .7rem/1.15 var(--font);
+  transition: background-color .14s, border-color .14s, color .14s, transform .12s;
+}
+.bank-pick-btn:hover { background: var(--raise); color: var(--text); }
+.bank-pick-btn.on {
+  background: rgba(255,107,26,.16); border-color: var(--orange); color: var(--text);
+  box-shadow: 0 0 0 1px rgba(255,107,26,.35);
+}
+.bank-pick-lbl { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bank-auto {
+  width: 24px; height: 24px; border-radius: 7px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--raise); border: 1px dashed var(--line-strong); color: var(--orange-light);
+}

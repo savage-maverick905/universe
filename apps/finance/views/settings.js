@@ -5,6 +5,7 @@ import { notifyCard } from '/shared/notify.js';
 import { accountPanels } from '/shared/account.js';
 import { api as rootApi, dialog, closer } from '/shared/ui.js';
 import { icon } from '/shared/icons.js';
+import { saveFile } from '/shared/files.js';
 import { captureSupported } from '../lib/capture.js';
 
 const tile = (href, ic, t, s) => h('a', { class: 'tile', href }, icon(ic), h('span', {}, h('b', {}, t), h('small', {}, s)));
@@ -34,8 +35,7 @@ async function settings({ frame, goto, state }) {
   const alertsPanel = !captureSupported() ? null : h('section', { class: 'panel' }, h('h2', {}, 'Bank and wallet alerts'), h('p', { class: 'sub' }, 'Keep OPay, PalmPay and Moniepoint transaction alerts until you review and save them.'), h('button', { class: 'btn small', onclick: async () => (await import('./capture.js')).captureSheet({}) }, 'Set up or manage'));
   frame('more', h('div', { class: 'page-head' }, h('h1', {}, 'Settings')), h('div', { class: 'settings' }, notifyCard(), alertsPanel, pinPanel, lockPanel, prefs, data, ...accountPanels({ session: state.me, appName: 'Orbit', appId: 'finance', note: 'Your Finance PIN is kept.', onSignOut: () => location.reload() })), h('a', { href: '#/more', class: 'backlink' }, icon('back', 16), 'Back'));
 }
-const download = (name, text, type) => { const a = h('a', { href: URL.createObjectURL(new Blob([text], { type })), download: name }); document.body.append(a); a.click(); a.remove(); };
-async function backup() { try { const b = await api('GET', '/export/backup'); download(`orbit-backup-${b.exportedAt.slice(0, 10)}.json`, JSON.stringify(b), 'application/json'); toast('Backup downloaded. It contains your financial data: keep it private.'); } catch (e) { toast(e.message); } }
+async function backup() { try { const b = await api('GET', '/export/backup'); await saveFile(JSON.stringify(b), `orbit-backup-${b.exportedAt.slice(0, 10)}.json`, 'application/json'); toast('Backup downloaded. It contains your financial data: keep it private.'); } catch (e) { toast(e.message); } }
 function restore() {
   const file = h('input', { type: 'file', accept: 'application/json,.json' }), out = h('div', {}); let parsed = null;
   const d = dialog('Restore backup', h('p', { class: 'sub' }, 'Adds records from a backup. Existing records are never overwritten.'), file, out, h('div', { class: 'actions row' }, closer('Close'), h('button', { class: 'btn', id: 'go', disabled: '', onclick: async () => { try { const r = await api('POST', '/restore', { backup: parsed, confirm: true }); toast(r.applied ? 'Restored' : 'Nothing changed'); d.close(); await loadBase(); } catch (e) { out.textContent = e.message; } } }, 'Restore')));

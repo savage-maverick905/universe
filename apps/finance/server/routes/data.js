@@ -10,7 +10,9 @@ import { byId, pathOf, descendantIds, parentProblem, depthOf, KINDS } from '../c
 export const ACCOUNT_KINDS = ['cash', 'bank', 'mobile_money', 'savings', 'wallet', 'credit', 'investment', 'other'];
 export const PRESETS = [ // suggestions only; any name works
   { name: 'Cash', kind: 'cash' }, { name: 'OPay', kind: 'mobile_money' }, { name: 'PalmPay', kind: 'mobile_money' }, { name: 'Moniepoint', kind: 'bank' },
-  { name: 'Kuda', kind: 'bank' }, { name: 'GTBank', kind: 'bank' }, { name: 'Access Bank', kind: 'bank' }, { name: 'Zenith Bank', kind: 'bank' }, { name: 'First Bank', kind: 'bank' }, { name: 'UBA', kind: 'bank' },
+  { name: 'Kuda', kind: 'bank' }, { name: 'GTBank', kind: 'bank' }, { name: 'Access Bank', kind: 'bank' }, { name: 'Zenith Bank', kind: 'bank' },
+  { name: 'First Bank', kind: 'bank' }, { name: 'UBA', kind: 'bank' }, { name: 'Fidelity Bank', kind: 'bank' }, { name: 'Stanbic IBTC', kind: 'bank' },
+  { name: 'Wema / ALAT', kind: 'bank' }, { name: 'Sterling Bank', kind: 'bank' }, { name: 'FCMB', kind: 'bank' }, { name: 'PiggyVest', kind: 'savings' }, { name: 'Cowrywise', kind: 'savings' },
 ];
 const COLOR = /^#[0-9a-fA-F]{6}$/;
 
@@ -48,7 +50,7 @@ export function dataRoutes({ router, s, store, txn, guard, P }) {
     if ('openingDate' in b) { if (!isDateStr(b.openingDate)) throw badRequest('openingDate must look like 2026-01-31'); out.openingDate = b.openingDate; }
     if ('group' in b) out.group = b.group ? v.string(b.group, 'group', { max: 40 }) : '';
     if ('color' in b) { if (b.color && !COLOR.test(b.color)) throw badRequest('color must look like #ED6627'); out.color = b.color || null; }
-    if ('icon' in b) out.icon = b.icon ? v.string(b.icon, 'icon', { max: 8 }) : null;
+    if ('icon' in b) out.icon = b.icon ? v.string(b.icon, 'icon', { max: 24 }) : null;
     if ('notes' in b) out.notes = v.string(b.notes ?? '', 'notes', { max: 500 });
     if ('sortOrder' in b) { if (!Number.isInteger(b.sortOrder)) throw badRequest('sortOrder must be a whole number'); out.sortOrder = b.sortOrder; }
     if ('excludeFromNetWorth' in b) out.excludeFromNetWorth = !!b.excludeFromNetWorth;

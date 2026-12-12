@@ -1,7 +1,8 @@
 // Shared form pieces: selects, the add/edit transaction sheet, and the confirm dialog.
 import { h, toast, api, newKey } from './api.js';
 import { dialog, closer } from '/shared/ui.js';
-import { icon } from '/shared/icons.js';
+import { icon, iconName } from '/shared/icons.js';
+import { bankOptionMeta } from './banks.js';
 import { money, decimal, TYPE_LABEL } from './fmt.js';
 
 export const S = { me: null, meta: null, settings: null, accounts: [], cats: [], today: '' };
@@ -17,15 +18,32 @@ export const catPath = (id) => S.cats.find((c) => c.id === id)?.path || '';
 export const defaultCurrency = () => S.settings?.currency || 'NGN';
 
 export const field = (label, input, hint) => h('label', {}, label, input, hint ? h('span', { class: 'hint' }, hint) : null);
+export const catMeta = (id) => {
+  const c = S.cats.find((x) => x.id === id);
+  if (!c) return null;
+  const p = c.parentId ? S.cats.find((x) => x.id === c.parentId) : null;
+  const color = /^#[0-9a-fA-F]{6}$/.test(c.color || '') ? c.color : /^#[0-9a-fA-F]{6}$/.test(p?.color || '') ? p.color : '#FF8A3D';
+  return { icon: iconName(c.icon || p?.icon || ''), color };
+};
 export function select(options, value, props = {}) {
-  const s = h('select', props, options.map((o) => h('option', { value: o.value }, o.label)));
+  const s = h('select', props, options.map((o) => h('option', {
+    value: o.value,
+    'data-icon': o.icon || null,
+    'data-color': o.color || null,
+    'data-badge': o.badge || null,
+    'data-bg': o.bg || null,
+    'data-fg': o.fg || null,
+  }, o.label)));
   s.value = value ?? options[0]?.value ?? ''; return s;
 }
 export const accountOptions = ({ include = true, blank = null, exclude = null, currency = null } = {}) =>
-  [...(blank ? [{ value: '', label: blank }] : []), ...S.accounts.filter((a) => !a.archived && a.id !== exclude && (!currency || a.currency === currency)).map((a) => ({ value: a.id, label: `${acctName(a.id)} · ${a.currency}` }))];
+  [...(blank ? [{ value: '', label: blank }] : []), ...S.accounts.filter((a) => !a.archived && a.id !== exclude && (!currency || a.currency === currency)).map((a) => ({ value: a.id, label: `${acctName(a.id)} · ${a.currency}`, ...bankOptionMeta(a) }))];
 export function categoryOptions(kind, { blank = 'No category', selected = null } = {}) {
   const list = S.cats.filter((c) => c.kind === kind && (!c.archived || c.id === selected)).sort((a, b) => a.path.localeCompare(b.path));
-  return [{ value: '', label: blank }, ...list.map((c) => ({ value: c.id, label: `${'\u2003'.repeat(c.depth)}${c.name}` }))];
+  return [{ value: '', label: blank }, ...list.map((c) => {
+    const m = catMeta(c.id) || { icon: 'tag', color: '#FF8A3D' };
+    return { value: c.id, label: `${'\u2003'.repeat(c.depth)}${c.name}`, icon: m.icon, color: m.color };
+  })];
 }
 
 // Add / edit sheet. `txn` = existing transaction to edit; `preset` = fields to start with. onDone() runs after a successful save.
@@ -37,7 +55,7 @@ export function txnSheet({ txn = null, preset = {}, onDone = () => {} } = {}) {
   const amount = h('input', { type: 'text', inputmode: 'decimal', autocomplete: 'off', placeholder: '0.00', class: 'big-amount', value: txn ? decimal(txn.amountMinor, txn.currency) : base.amount || '', 'aria-label': 'Amount' });
   const accountSel = select(accountOptions(), base.accountId || S.accounts.find((a) => !a.archived)?.id, { 'data-sheet': '' });
   const toSel = select(accountOptions({ blank: 'Choose…' }), base.toAccountId || '', { 'data-sheet': '' });
-  const catSel = () => select(categoryOptions(type === 'income' ? 'income' : 'expense', { selected: base.categoryId }), base.categoryId || '');
+  const catSel = () => select(categoryOptions(type === 'income' ? 'income' : 'expense', { selected: base.categoryId }), base.categoryId || '', { 'data-sheet': '' });
   let cat = catSel();
   const date = h('input', { type: 'date', value: txn?.localDate || base.date || S.today, max: '' }), time = h('input', { type: 'time', value: '' });
   const desc = h('input', { type: 'text', maxlength: 200, value: txn?.description || base.description || '', placeholder: 'What was it for?' });

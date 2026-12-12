@@ -1,4 +1,5 @@
 import { api, h, toast } from '../services/api.js';
+import { linkedLibrariesPanel } from '/shared/pulsar-links.js';
 import { icon } from '/shared/icons.js';
 import { S, fmtDate, progressBar, empty, badge } from '../lib.js';
 import { taskRow, quickAdd, openTask } from './taskui.js';
@@ -36,7 +37,7 @@ export async function overviewView({ frame, redraw }) {
       h('div', { class: 'grid' }, section('Overdue', o.overdue, 'attn'), section('Due today', o.dueToday), section('Next 7 days', o.dueSoon), section('Blocked or waiting', o.blocked)),
       h('section', {}, h('div', { class: 'page-head sub-head' }, h('h2', {}, 'Projects'), h('a', { class: 'btn ghost small', href: '#/projects' }, 'All projects')),
         o.projects.length ? h('div', { class: 'grid' }, o.projects.slice(0, 6).map((p) => projectCard(p))) : empty('target', 'No active projects yet.', h('button', { class: 'btn small', onclick: () => openProject(null, { onChange: redraw }) }, icon('plus'), 'Create a project'))),
-      o.upcomingMilestones.length ? h('section', { class: 'card' }, h('h3', {}, 'Upcoming milestones'), h('ul', { class: 'items' }, o.upcomingMilestones.map((m) => h('li', {}, m.title, h('div', { class: 'sub' }, `${m.projectName} · ${fmtDate(m.dueDate)}`))))) : null]);
+      linkedLibrariesPanel('nova'), o.upcomingMilestones.length ? h('section', { class: 'card' }, h('h3', {}, 'Upcoming milestones'), h('ul', { class: 'items' }, o.upcomingMilestones.map((m) => h('li', {}, m.title, h('div', { class: 'sub' }, `${m.projectName} · ${fmtDate(m.dueDate)}`))))) : null]);
 }
 
 export function projectCard(p) {

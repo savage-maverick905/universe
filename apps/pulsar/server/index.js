@@ -6,6 +6,7 @@ import { newId } from '../../../shared/ids.js';
 import { reply } from '../../../http/http.js';
 import { sanitizeHtml, blocksPlain, blockLinks } from '../lib/inline.js';
 import { registerBoards } from './boards.js';
+import { registerLibrary } from './library.js';
 
 const P = '/api/apps/pulsar';
 const KINDS = ['page', 'collection', 'database', 'entry'];
@@ -238,6 +239,7 @@ export function register({ router, services: s }) {
   }, { bodyLimit: 4 * 1024 * 1024 });
 
   registerBoards({ router, s, nodes, can, cloud }); // Pulsar Boards (server/boards.js)
+  registerLibrary({ router, s, nodes, can, srcOk }); // Pulsar Libraries & Bookshelves (server/library.js)
 
   router.add('GET', `${P}/widget/summary`, async ({ user }) => { await can(user, 'stats.read'); const all = (await mine(user)).filter((n) => !n.trashedAt); return { stats: [{ label: 'Pages', value: all.filter((n) => n.kind === 'page' && !n.journalDate).length }, { label: 'Journal entries', value: all.filter((n) => n.journalDate).length }, { label: 'Databases', value: all.filter((n) => n.kind === 'database').length }] }; });
 }

@@ -2,11 +2,13 @@
 //   - a few short options  -> pill chips you tap (one is on)
 //   - many or long options -> a row that opens a searchable sheet (bottom sheet on phones, centred card on desktop)
 //   - multi-select         -> toggle chips (with a filter box when the list is long)
+// Supports option visual metadata via data-icon / data-color (category icons) and data-badge / data-bg / data-fg (bank badges).
 // The native <select> stays in the DOM, hidden, as the source of truth, so existing code that reads `.value` /
 // `.selectedOptions` or listens for `change` keeps working untouched. Opt out with data-native on a select.
-import { icon } from '/shared/icons.js';
+import { icon, catIcon, hasIcon } from '/shared/icons.js';
 
 const clean = (s) => String(s ?? '').replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{200D}\u{FE0F}]+\s?/gu, '');
+const SAFE_COLOR = /^#[0-9a-fA-F]{3,8}$/;
 const el = (tag, props = {}, ...kids) => {
   const n = document.createElement(tag);
   for (const [k, v] of Object.entries(props)) {
@@ -18,6 +20,28 @@ const el = (tag, props = {}, ...kids) => {
 const isNarrow = () => matchMedia('(max-width: 640px)').matches;
 const labelOf = (sel) => sel.getAttribute('aria-label') || sel.closest('label')?.firstChild?.textContent?.trim() || '';
 let openMenu = null;
+
+function optVisual(o, size = 15) {
+  if (!o || typeof o.getAttribute !== 'function') return null;
+  const badge = o.getAttribute('data-badge');
+  const bg = o.getAttribute('data-bg');
+  const fg = o.getAttribute('data-fg');
+  const ico = o.getAttribute('data-icon');
+  const col = o.getAttribute('data-color');
+  if (badge || bg) {
+    const safeBg = SAFE_COLOR.test(bg || '') ? bg : '#262626';
+    const safeFg = SAFE_COLOR.test(fg || '') ? fg : '#ffffff';
+    const b = el('span', { class: 'uni-bank', 'aria-hidden': 'true', style: `background:${safeBg};color:${safeFg}` });
+    if (ico && hasIcon(ico) && !badge) b.append(icon(ico, size - 1));
+    else b.textContent = (badge || '').slice(0, 3);
+    return b;
+  }
+  if (ico) {
+    const safeCol = SAFE_COLOR.test(col || '') ? col : '';
+    return el('span', { class: 'uni-ico', 'aria-hidden': 'true', style: safeCol ? `color:${safeCol}` : null }, catIcon(ico, size));
+  }
+  return null;
+}
 
 const flat = (sel) => [...sel.children].flatMap((c) => c.tagName === 'OPTGROUP' ? [{ group: c.label }, ...[...c.children].map((o) => ({ o }))] : [{ o: c }]);
 const emit = (sel) => { sel.dispatchEvent(new Event('input', { bubbles: true })); sel.dispatchEvent(new Event('change', { bubbles: true })); };
@@ -52,7 +76,8 @@ function enhance(sel) {
         const o = x.o, t = clean(o.textContent).trim() || 'None';
         if (multi && needle && !t.toLowerCase().includes(needle)) continue;
         const on = o.selected && !(!multi && o.disabled);
-        const b = el('button', { type: 'button', class: `uni-chip${on ? ' on' : ''}`, role: multi ? 'checkbox' : 'radio', 'aria-label': t, 'aria-checked': on ? 'true' : 'false', disabled: o.disabled || sel.disabled }, on && multi ? icon('check', 14) : null, t);
+        const vis = optVisual(o, 14);
+        const b = el('button', { type: 'button', class: `uni-chip${on ? ' on' : ''}${vis ? ' has-vis' : ''}`, role: multi ? 'checkbox' : 'radio', 'aria-label': t, 'aria-checked': on ? 'true' : 'false', disabled: o.disabled || sel.disabled }, on && multi ? icon('check', 14) : vis, t);
         b.addEventListener('click', () => {
           if (multi) { o.selected = !o.selected; emit(sel); paint(); return; }
           if (sel.value !== o.value) { sel.value = o.value; emit(sel); } else paint();
@@ -64,9 +89,10 @@ function enhance(sel) {
       return;
     }
     const o = sel.options[sel.selectedIndex], t = o ? clean(o.textContent).trim() : '';
-    const empty = !o || (o.value === '' && /^(choose|select|pick|none)\b/i.test(t));
+    const empty = !o || (o.value === '' && /^(choose|select|pick|none|no category)\b/i.test(t));
+    const vis = optVisual(o, 16);
     const row = el('button', { type: 'button', class: 'uni-row', 'aria-haspopup': 'dialog', disabled: sel.disabled || null, 'aria-label': l ? `${l}: ${t || 'none'}` : null },
-      el('span', { class: `uni-text${empty ? ' placeholder' : ''}` }, t || l || 'Choose'), icon('chevright', 18));
+      el('span', { class: `uni-text${empty ? ' placeholder' : ''}${vis ? ' has-vis' : ''}` }, vis, el('span', { class: 'uni-lbl' }, t || l || 'Choose')), icon('chevright', 18));
     row.addEventListener('click', () => openSheet(sel, row, paint));
     host.append(row);
   };
@@ -87,7 +113,7 @@ function enhance(sel) {
 function openSheet(sel, trigger, onPick) {
   if (openMenu) openMenu.close();
   const where = trigger.closest('dialog') || document.body;
-  const opts = flat(sel), count = opts.filter((x) => x.o).length, searchable = count > 9, title = labelOf(sel);
+  const opts = flat(sel), count = opts.filter((x) => x.o).length, searchable = count > 8, title = labelOf(sel);
   const list = el('div', { class: 'uni-list', role: 'listbox', tabindex: '-1' });
   const search = searchable ? el('input', { type: 'search', class: 'uni-search', placeholder: 'Search', autocomplete: 'off', 'aria-label': 'Search options', enterkeyhint: 'done' }) : null;
   let items = [], active = -1;
@@ -102,8 +128,9 @@ function openSheet(sel, trigger, onPick) {
       if (lastGroup) { list.append(el('div', { class: 'uni-group' }, lastGroup)); lastGroup = null; }
       const on = o.value === sel.value && !o.disabled;
       const indent = (/^[\u2003]+/.exec(t) || [''])[0].length;
-      const row = el('button', { type: 'button', role: 'option', class: `uni-opt${on ? ' on' : ''}`, 'aria-selected': on ? 'true' : 'false', disabled: o.disabled, style: indent ? `padding-left:${.9 + indent * .9}rem` : null },
-        el('span', {}, t.trim() || 'None'), on ? icon('check', 18) : null);
+      const vis = optVisual(o, 16);
+      const row = el('button', { type: 'button', role: 'option', class: `uni-opt${on ? ' on' : ''}`, 'aria-selected': on ? 'true' : 'false', disabled: o.disabled, style: indent ? `padding-left:${.9 + indent * .95}rem` : null },
+        el('span', { class: 'uni-opt-main' }, vis, el('span', {}, t.trim() || 'None')), on ? icon('check', 18) : null);
       row.addEventListener('click', () => pick(o.value));
       items.push(row); list.append(row);
     }

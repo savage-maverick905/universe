@@ -1,4 +1,5 @@
 import '/shared/select.js';
+import { linkedLibrariesPanel } from '/shared/pulsar-links.js';
 import { api, h, toast, B, setUnauthorizedHandler } from './services/api.js';
 import { createUploader, thumbUrl } from './services/media.js';
 import { icon } from '/shared/icons.js';
@@ -79,6 +80,7 @@ async function itemsPage() {
   await refresh();
   frame('items',
     h('div', { class: 'page-head' }, h('h1', {}, 'Items'), h('button', { class: 'btn', onclick: () => editItem() }, icon('plus'), 'Add item')),
+    linkedLibrariesPanel('inventory', { compact: true }),
     h('div', { class: 'tools' }, h('div', { class: 'search' }, icon('search'), search),
       sel([['', 'Any status'], ...S.meta.statuses.map((s) => [s.id, s.label])], f.status, set('status'), 'Filter by status'),
       sel([['', 'Any category'], ...S.cats.map((c) => [c.id, c.name])], f.category, set('category'), 'Filter by category'),

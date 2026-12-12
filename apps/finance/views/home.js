@@ -1,14 +1,19 @@
 import { h, api } from '../lib/api.js';
-import { S, txnSheet, emptyState, acctName } from '../lib/forms.js';
+import { S, txnSheet, emptyState, acctName, catMeta } from '../lib/forms.js';
+import { linkedLibrariesPanel } from '/shared/pulsar-links.js';
 import { money, day, signedFor, TYPE_LABEL } from '../lib/fmt.js';
 import { barChart } from '../lib/charts.js';
 import { progress } from '../lib/charts.js';
-import { icon } from '/shared/icons.js';
+import { icon, catIcon } from '/shared/icons.js';
 import { captureStatus, pending } from '../lib/capture.js';
 
 export const txnRow = (t, { onclick, acctId } = {}) => {
   const v = signedFor(t, acctId), cls = t.type === 'transfer' ? 'neutral' : v > 0 ? 'pos' : 'neg';
-  return h('button', { class: 'txn', type: 'button', onclick }, h('span', { class: `ico ${cls}` }, icon(t.type === 'transfer' ? 'swap' : v > 0 ? 'down' : 'up')),
+  const cm = t.categoryId ? catMeta(t.categoryId) : null;
+  const icoEl = cm
+    ? h('span', { class: 'ico cat-tinted', style: `color:${cm.color};background:color-mix(in srgb,${cm.color} 16%,var(--raise))` }, catIcon(cm.icon, 18))
+    : h('span', { class: `ico ${cls}` }, icon(t.type === 'transfer' ? 'swap' : v > 0 ? 'down' : 'up'));
+  return h('button', { class: 'txn', type: 'button', onclick }, icoEl,
     h('span', { class: 'txt' }, h('b', {}, t.description || t.counterparty || TYPE_LABEL[t.type]), h('small', {}, [t.categoryPath || TYPE_LABEL[t.type], t.type === 'transfer' ? `${acctName(t.accountId)} to ${acctName(t.toAccountId)}` : acctName(t.accountId), day(t.localDate, S.today)].filter(Boolean).join(' · '))),
     h('span', { class: `amt ${cls}` }, money(v, acctId && t.toAccountId === acctId ? t.toCurrency : t.currency, { sign: true })));
 };
@@ -42,6 +47,6 @@ export async function render({ frame, goto, openAdd }) {
   const goals = d.goals.length ? h('div', { class: 'card' }, h('h3', {}, 'Goals'), d.goals.map((g) => h('div', { class: 'brow' }, h('div', { class: 'line' }, h('span', {}, g.name), h('b', {}, `${g.percent}%`)), progress(g.percent)))) : null;
   const recent = h('div', { class: 'card' }, h('div', { class: 'line' }, h('h3', {}, 'Recent'), h('a', { href: '#/activity' }, 'See all')), d.recent.length ? d.recent.map((t) => txnRow(t, { onclick: () => goto(`#/activity/${t.id}`) })) : h('p', { class: 'muted' }, 'Nothing yet. Tap + to add your first transaction.'));
   const note = d.coverage.uncategorised ? h('p', { class: 'fine' }, `${d.coverage.uncategorised} transactions have no category, so category reports are incomplete.`) : null;
-  frame('home', h('div', { class: 'page-head' }, h('h1', {}, 'Orbit')), hero, empty, stats, h('div', { class: 'grid' }, alerts, catchup, smart, chart, budgets, upcoming, debts, goals, recent), note,
+  frame('home', h('div', { class: 'page-head' }, h('h1', {}, 'Orbit')), hero, empty, stats, linkedLibrariesPanel('finance'), h('div', { class: 'grid' }, alerts, catchup, smart, chart, budgets, upcoming, debts, goals, recent), note,
     S.accounts.length ? h('button', { class: 'fab', 'aria-label': 'Add transaction', onclick: () => txnSheet({ onDone: () => goto('#/') }) }, icon('plus')) : null);
 }

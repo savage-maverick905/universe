@@ -74,9 +74,13 @@ test('batches many writes into one commit, and commits nothing when nothing chan
 test('a failed transaction rolls everything back and is not saved', async () => {
   const gh = fakeGithub(); const a = await open(gh); const c = a.collection('t');
   await c.insert({ id: 'keep', n: 1 });
+  await a.flush();
+  const putsBefore = gh.state.puts;
   await assert.rejects(a.transaction(async () => { await c.update('keep', { n: 99 }); await c.insert({ id: 'gone' }); throw new Error('boom'); }), /boom/);
   assert.equal((await c.get('keep')).n, 1); assert.equal(await c.get('gone'), null);
+  assert.equal(a._dirty, false);
   await a.close();
+  assert.equal(gh.state.puts, putsBefore);
   assert.equal(JSON.parse(gh.file().text).collections.t.length, 1);
 });
 

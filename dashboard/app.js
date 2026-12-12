@@ -1,4 +1,5 @@
 import '/shared/select.js';
+import { linkedLibrariesPanel } from '/shared/pulsar-links.js';
 // Dashboard shell. Built with textContent only (never innerHTML) so API data cannot inject markup.
 import { assistantView } from './assistant.js';
 import { reportsView } from './reports.js';
@@ -63,7 +64,7 @@ async function homeView() {
   const body = widgets.length
     ? h('div', { class: 'grid' }, widgets.map(widgetCard))
     : h('div', { class: 'card' }, h('p', {}, 'No widgets yet. Install an app and its widgets appear here.'), h('a', { class: 'btn small', href: '#/apps' }, icon('grid'), 'Browse apps'));
-  shell('home', [hero, h('section', {}, h('h2', {}, 'Overview'), body)]);
+  shell('home', [hero, linkedLibrariesPanel('dashboard'), h('section', {}, h('h2', {}, 'Overview'), body)]);
 }
 
 async function appsView() {

@@ -2,6 +2,7 @@ import { icon, catIcon } from '/shared/icons.js';
 import { h, api, toast } from '../lib/api.js';
 import { S, select, accountOptions, acctName } from '../lib/forms.js';
 import { downloadPdf } from '/shared/pdf.js';
+import { saveFile } from '/shared/files.js';
 import { money, axisMoney, monthLabel, signedFor, TYPE_LABEL } from '../lib/fmt.js';
 import { barChart, lineChart, donutChart, colorAt } from '../lib/charts.js';
 
@@ -89,7 +90,7 @@ export async function render({ frame }) {
     } catch (e) { toast(e.message); }
     pdfBtn.disabled = false; pdfBtn.textContent = 'Download PDF';
   } }, 'Download PDF');
-  const exportCsv = h('button', { class: 'btn ghost small', onclick: async () => { try { const r = await api('GET', `/export/transactions.csv${st.range === 'custom' ? `?from=${st.from}&to=${st.to}` : ''}`); const a = h('a', { href: URL.createObjectURL(new Blob([r.csv], { type: 'text/csv' })), download: r.filename }); document.body.append(a); a.click(); a.remove(); toast(`${r.rows} rows exported`); } catch (e) { toast(e.message); } } }, 'Export CSV');
+  const exportCsv = h('button', { class: 'btn ghost small', onclick: async () => { try { const r = await api('GET', `/export/transactions.csv${st.range === 'custom' ? `?from=${st.from}&to=${st.to}` : ''}`); await saveFile(r.csv, r.filename, 'text/csv'); toast(`${r.rows} rows exported`); } catch (e) { toast(e.message); } } }, 'Export CSV');
   frame('more', h('div', { class: 'page-head' }, h('h1', {}, 'Reports'), h('div', { class: 'row tight' }, pdfBtn, exportCsv)), bar, out, h('a', { href: '#/more', class: 'backlink' }, icon('back', 16), 'Back'));
   await go();
 }

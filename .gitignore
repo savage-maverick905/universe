@@ -6,3 +6,10 @@ data/
 .tmp-example-apps/
 dist/
 .vercel/
+.bash_history
+.gitconfig
+.cache/
+.config/
+universe-backup/
+universe-update/
+storage/

@@ -293,8 +293,9 @@ export class GithubStorage {
   transaction(fn) {
     const run = async () => {
       const snap = new Map([...this._cols].map(([n, c]) => [n, new Map(c.docs)])); // documents are replaced, never edited in place
+      const wasDirty = this._dirty;
       try { return await fn(this); }
-      catch (e) { for (const [n, c] of this._cols) c.docs = snap.get(n) ?? new Map(); this._dirty = true; throw e; }
+      catch (e) { for (const [n, c] of this._cols) c.docs = snap.get(n) ?? new Map(); this._dirty = wasDirty; if (!wasDirty) { clearTimeout(this._timer); this._timer = null; } throw e; }
     };
     const p = this._chain.then(run);
     this._chain = p.catch(() => {});
