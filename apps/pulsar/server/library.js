@@ -57,6 +57,12 @@ export function registerLibrary({ router, s, nodes, can, srcOk }) {
   const ownShelf = async (id, user) => { const d = await shelves.get(id); if (!d || d.ownerId !== user.id) throw notFound('Shelf not found'); return d; };
   const ownBook = async (id, user) => { const d = await books.get(id); if (!d || d.ownerId !== user.id) throw notFound('Book not found'); return d; };
   const byOrder = (a, b) => (a.order ?? 0) - (b.order ?? 0) || (a.createdAt || '').localeCompare(b.createdAt || '');
+  const syncNodeTitle = async (nodeId, title, user, now) => {
+    if (!nodeId || !title) return;
+    const nd = await nodes.get(nodeId);
+    if (!nd || nd.ownerId !== user.id || nd.trashedAt || nd.title === title) return;
+    await nodes.update(nodeId, { title: String(title).slice(0, 200), rev: (nd.rev || 1) + 1, updatedAt: now });
+  };
 
   router.add('GET', `${P}/library/state`, async ({ user }) => {
     await can(user, 'page.read');
@@ -111,7 +117,7 @@ export function registerLibrary({ router, s, nodes, can, srcOk }) {
 
   router.add('POST', `${P}/libraries`, async ({ user, body }) => {
     await can(user, 'page.write');
-    const b = allowKeys(v.object(body), ['name', 'description', 'theme', 'icon', 'linkedApps', 'order', 'withDefaultShelf']);
+    const b = allowKeys(v.object(body), ['name', 'description', 'theme', 'icon', 'linkedApps', 'order', 'withDefaultShelf', 'shelves']);
     const now = nowIso();
     const lib = await libraries.insert({
       id: newId('lib'),
@@ -125,20 +131,26 @@ export function registerLibrary({ router, s, nodes, can, srcOk }) {
       createdAt: now,
       updatedAt: now,
     });
-    let shelf = null;
-    if (b.withDefaultShelf !== false) {
-      shelf = await shelves.insert({
+    const customNames = Array.isArray(b.shelves)
+      ? b.shelves.map((x) => str(x, 'shelf', 80)).filter(Boolean).slice(0, 30)
+      : [];
+    const namesToMake = customNames.length
+      ? customNames
+      : b.withDefaultShelf !== false ? ['Main Shelf'] : [];
+    const createdShelves = [];
+    for (let i = 0; i < namesToMake.length; i++) {
+      createdShelves.push(await shelves.insert({
         id: newId('shf'),
         ownerId: user.id,
         libraryId: lib.id,
-        name: 'Main Shelf',
+        name: namesToMake[i],
         description: '',
-        order: Date.now(),
+        order: Date.now() + i,
         createdAt: now,
         updatedAt: now,
-      });
+      }));
     }
-    return reply(201, { library: lib, shelf });
+    return reply(201, { library: lib, shelf: createdShelves[0] || null, shelves: createdShelves });
   });
 
   router.add('PATCH', `${P}/libraries/:id`, async ({ user, params, body }) => {
@@ -262,6 +274,7 @@ export function registerLibrary({ router, s, nodes, can, srcOk }) {
       createdAt: now,
       updatedAt: now,
     });
+    if (book.nodeId) await syncNodeTitle(book.nodeId, book.title, user, now);
     return reply(201, { book });
   });
 
@@ -295,6 +308,9 @@ export function registerLibrary({ router, s, nodes, can, srcOk }) {
     const totalPages = patch.pages ?? cur.pages ?? 0;
     if (totalPages > 0 && (patch.currentPage ?? cur.currentPage ?? 0) > totalPages) patch.currentPage = totalPages;
     const book = await books.update(params.id, patch);
+    if (book.nodeId && ('nodeId' in b || 'title' in b)) {
+      await syncNodeTitle(book.nodeId, book.title, user, patch.updatedAt);
+    }
     return { book };
   });
 

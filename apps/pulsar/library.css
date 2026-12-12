@@ -436,3 +436,14 @@ html[data-theme=light] .lib-app-pill { color: #b54208; background: rgba(255,107,
   .shelf-bay { padding: 1.2rem .65rem 0; }
   .covers-grid { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: .8rem; padding: .8rem; }
 }
+
+.shelf-add-bar {
+  display: flex; align-items: center; justify-content: center; gap: .45rem;
+  width: 100%; padding: .85rem 1rem; border-radius: 14px;
+  border: 1.5px dashed var(--wood-border); background: rgba(255, 255, 255, .025);
+  color: var(--dim); font: 600 .88rem var(--font); cursor: pointer;
+  transition: border-color .15s, color .15s, background-color .15s;
+}
+.shelf-add-bar:hover {
+  border-color: var(--orange); color: var(--orange-light); background: rgba(255, 107, 26, .08);
+}

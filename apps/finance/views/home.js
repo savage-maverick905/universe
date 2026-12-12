@@ -1,15 +1,23 @@
 import { h, api } from '../lib/api.js';
-import { S, txnSheet, emptyState, acctName, catMeta } from '../lib/forms.js';
+import { S, txnSheet, emptyState, acctName } from '../lib/forms.js';
 import { linkedLibrariesPanel } from '/shared/pulsar-links.js';
 import { money, day, signedFor, TYPE_LABEL } from '../lib/fmt.js';
 import { barChart } from '../lib/charts.js';
 import { progress } from '../lib/charts.js';
-import { icon, catIcon } from '/shared/icons.js';
+import { icon, catIcon, iconName } from '/shared/icons.js';
 import { captureStatus, pending } from '../lib/capture.js';
+
+const resolveCatMeta = (id) => {
+  const c = (S.cats || []).find((x) => x.id === id);
+  if (!c) return null;
+  const p = c.parentId ? (S.cats || []).find((x) => x.id === c.parentId) : null;
+  const color = /^#[0-9a-fA-F]{6}$/.test(c.color || '') ? c.color : /^#[0-9a-fA-F]{6}$/.test(p?.color || '') ? p.color : '#FF8A3D';
+  return { icon: iconName(c.icon || p?.icon || ''), color };
+};
 
 export const txnRow = (t, { onclick, acctId } = {}) => {
   const v = signedFor(t, acctId), cls = t.type === 'transfer' ? 'neutral' : v > 0 ? 'pos' : 'neg';
-  const cm = t.categoryId ? catMeta(t.categoryId) : null;
+  const cm = t.categoryId ? resolveCatMeta(t.categoryId) : null;
   const icoEl = cm
     ? h('span', { class: 'ico cat-tinted', style: `color:${cm.color};background:color-mix(in srgb,${cm.color} 16%,var(--raise))` }, catIcon(cm.icon, 18))
     : h('span', { class: `ico ${cls}` }, icon(t.type === 'transfer' ? 'swap' : v > 0 ? 'down' : 'up'));

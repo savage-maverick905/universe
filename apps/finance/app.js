@@ -52,9 +52,20 @@ async function route() {
   const key = ({ '': 'home', home: 'home', activity: 'activity', plan: 'plan', more: 'more', accounts: 'accounts', categories: 'categories', reports: 'reports', settings: 'settings', add: 'activity' })[page] || 'home';
   try {
     const mod = await load[key]();
+    try { sessionStorage.removeItem('orbit:reloaded'); } catch { /* ignore */ }
     if (page === 'add') { history.replaceState(null, '', '#/activity'); await mod.render({ frame, goto, state, rest: [], openAdd: true }); return; }
     await mod.render({ frame, goto, state, rest, page });
-  } catch (e) { if (e.status === 423) return; if (isOffline(e)) { frame(key, offlinePanel({ app: 'Orbit', retry: route })); return; } frame(key, h('div', { class: 'card' }, h('h3', {}, 'Something went wrong'), h('p', { class: 'err' }, e.message), h('button', { class: 'btn small', onclick: route }, 'Try again'))); }
+  } catch (e) {
+    if (e.status === 423) return;
+    const msg = String(e?.message || '');
+    if ((e instanceof SyntaxError || /does not provide an export|Failed to fetch dynamically imported module|Importing a module script failed/i.test(msg))) {
+      let reloaded = false;
+      try { reloaded = !!sessionStorage.getItem('orbit:reloaded'); if (!reloaded) sessionStorage.setItem('orbit:reloaded', '1'); } catch { /* ignore */ }
+      if (!reloaded) { location.reload(); return; }
+    }
+    if (isOffline(e)) { frame(key, offlinePanel({ app: 'Orbit', retry: route })); return; }
+    frame(key, h('div', { class: 'card' }, h('h3', {}, 'Something went wrong'), h('p', { class: 'err' }, e.message), h('button', { class: 'btn small', onclick: route }, 'Try again')));
+  }
 }
 addEventListener('hashchange', route);
 

@@ -34,7 +34,7 @@ async function lapi(method, path, body) {
   catch (e) { if (e.status === 401) S.onUnauthorized(); throw e; }
 }
 
-const ui = { view: localStorage.getItem('pulsar:libview') || 'shelf', status: 'all', q: '' };
+const ui = { view: localStorage.getItem('pulsar:libview') || 'shelf', q: '' };
 
 export async function libraryView(activeId, ctx) {
   ctx.setCrumbs([crumb('bookshelf', 'Libraries')]);
@@ -62,7 +62,6 @@ export async function libraryView(activeId, ctx) {
     const libBooks = lib ? state.books.filter((b) => b.libraryId === lib.id) : [];
     const needle = ui.q.trim().toLowerCase();
     const matches = (bk) => {
-      if (ui.status !== 'all' && bk.status !== ui.status) return false;
       if (!needle) return true;
       return `${bk.title} ${bk.author || ''} ${(bk.tags || []).join(' ')} ${bk.summary || ''}`.toLowerCase().includes(needle);
     };
@@ -109,7 +108,7 @@ export async function libraryView(activeId, ctx) {
     const banner = h('section', { class: 'lib-banner' },
       h('div', { class: 'lib-banner-info' },
         h('h2', {}, h('span', { class: `lib-swatch t-${lib.theme || 'walnut'}`, style: 'height:20px;width:12px' }), lib.name),
-        lib.description ? h('p', {}, lib.description) : h('p', {}, `${libShelves.length} ${libShelves.length === 1 ? 'shelf' : 'shelves'} · ${libBooks.length} ${libBooks.length === 1 ? 'book' : 'books'} · ${libBooks.filter((b) => b.status === 'reading').length} reading now`),
+        lib.description ? h('p', {}, lib.description) : h('p', {}, `${libShelves.length} ${libShelves.length === 1 ? 'shelf' : 'shelves'} · ${libBooks.length} ${libBooks.length === 1 ? 'book' : 'books'}`),
         linksRow),
       h('div', { class: 'row tight' },
         h('button', { class: 'btn small', type: 'button', onclick: () => bookSheet(null, libShelves[0]?.id || null) }, icon('plus', 15), 'Add book'),
@@ -126,9 +125,6 @@ export async function libraryView(activeId, ctx) {
     });
     const toolbar = h('div', { class: 'lib-toolbar' },
       h('div', { class: 'lib-search' }, icon('search', 16), searchInput),
-      h('div', { class: 'lib-seg', role: 'group', 'aria-label': 'Filter status' },
-        ...[['all', 'All'], ['reading', 'Reading'], ['unread', 'Unread'], ['finished', 'Finished']].map(([k, lbl]) =>
-          h('button', { type: 'button', class: ui.status === k ? 'on' : '', onclick: () => { ui.status = k; render(); } }, lbl))),
       h('div', { class: 'lib-seg', role: 'group', 'aria-label': 'View style' },
         h('button', { type: 'button', class: ui.view === 'shelf' ? 'on' : '', onclick: () => { ui.view = 'shelf'; localStorage.setItem('pulsar:libview', 'shelf'); render(); } }, icon('bookshelf', 14), 'Shelf'),
         h('button', { type: 'button', class: ui.view === 'cover' ? 'on' : '', onclick: () => { ui.view = 'cover'; localStorage.setItem('pulsar:libview', 'cover'); render(); } }, icon('grid', 14), 'Covers')),
@@ -145,21 +141,20 @@ export async function libraryView(activeId, ctx) {
         title: `${bk.title}${bk.author ? ` — ${bk.author}` : ''}${pct ? ` (${pct}%)` : ''}`,
         onclick: () => inspectBook(bk),
       },
-        bk.status === 'reading' ? h('span', { class: 'spine-ribbon', 'aria-hidden': 'true' }) : null,
         h('span', { class: 'spine-text' },
           h('span', { class: 'spine-title' }, bk.title),
           bk.author && (bk.thickness || 40) >= 34 ? h('span', { class: 'spine-author' }, bk.author) : null),
-        bk.status === 'finished' ? h('span', { class: 'spine-done', 'aria-hidden': 'true' }) : pct > 0 ? h('span', { class: 'spine-prog', 'aria-hidden': 'true' }, h('i', { style: `width:${pct}%` })) : null);
+        pct > 0 ? h('span', { class: 'spine-prog', 'aria-hidden': 'true' }, h('i', { style: `width:${pct}%` })) : null);
     };
 
     const coverEl = (bk) => {
-      const pct = bk.pages > 0 ? Math.min(100, Math.round(((bk.currentPage || 0) / bk.pages) * 100)) : bk.status === 'finished' ? 100 : 0;
+      const pct = bk.pages > 0 ? Math.min(100, Math.round(((bk.currentPage || 0) / bk.pages) * 100)) : 0;
       return h('button', { type: 'button', class: 'cover-card', onclick: () => inspectBook(bk) },
         h('div', { class: 'cover-art', style: `--sp-bg:${bk.spineColor || '#8B2635'};--sp-fg:${bk.accentColor || '#F3D299'}` },
           bk.coverUrl ? h('img', { src: bk.coverUrl, alt: bk.title, loading: 'lazy' }) : [h('span', { class: 'cover-ttl' }, bk.title), bk.author ? h('span', { class: 'cover-auth' }, bk.author) : null]),
         h('div', { class: 'cover-meta' },
           h('b', {}, bk.title),
-          h('small', {}, bk.author || (bk.status === 'finished' ? 'Finished' : bk.status === 'reading' ? 'Reading' : 'Unread')),
+          bk.author ? h('small', {}, bk.author) : null,
           pct > 0 ? h('div', { class: 'cover-bar' }, h('i', { style: `width:${pct}%` })) : null));
     };
 
@@ -171,27 +166,34 @@ export async function libraryView(activeId, ctx) {
           h('button', { class: 'btn small', onclick: () => shelfSheet(null, lib.id) }, icon('plus', 15), 'Add shelf')));
         return;
       }
-      shelvesHost.replaceChildren(...libShelves.map((sh) => {
-        const allOnShelf = state.books.filter((b) => b.shelfId === sh.id);
-        const shown = allOnShelf.filter(matches);
-        const body = ui.view === 'cover'
-          ? h('div', { class: 'covers-grid' },
-              ...(shown.length ? shown.map(coverEl) : [h('p', { class: 'sub', style: 'grid-column:1/-1;margin:.6rem 0;color:rgba(255,244,226,.6)' }, allOnShelf.length ? 'No books match your filter on this shelf.' : 'This shelf is empty. Add your first book.')]))
-          : [
-              h('div', { class: 'shelf-bay' },
-                h('div', { class: 'shelf-row' },
-                  ...shown.map((bk, idx) => spineEl(bk, shown.length >= 3 && idx === shown.length - 1 && shown.length < 10)),
-                  h('button', { type: 'button', class: 'book-add-slot', title: `Add book to ${sh.name}`, onclick: () => bookSheet(null, sh.id) }, icon('plus', 16), h('span', {}, 'Add book')))),
-              h('div', { class: 'shelf-plank', 'aria-hidden': 'true' }),
-            ];
-        return h('section', { class: 'shelf-unit' },
-          h('div', { class: 'shelf-top' },
-            h('div', { class: 'shelf-top-title' }, h('h3', {}, sh.name), h('small', {}, `${allOnShelf.length} ${allOnShelf.length === 1 ? 'book' : 'books'}${sh.description ? ` · ${sh.description}` : ''}`)),
-            h('div', { class: 'shelf-actions' },
-              h('button', { type: 'button', title: 'Add book to this shelf', onclick: () => bookSheet(null, sh.id) }, icon('plus', 14), 'Book'),
-              h('button', { type: 'button', title: 'Edit shelf', 'aria-label': `Edit ${sh.name}`, onclick: () => shelfSheet(sh, lib.id) }, icon('pencil', 14)))),
-          body);
-      }));
+      shelvesHost.replaceChildren(
+        ...libShelves.map((sh) => {
+          const allOnShelf = state.books.filter((b) => b.shelfId === sh.id);
+          const shown = allOnShelf.filter(matches);
+          const body = ui.view === 'cover'
+            ? h('div', { class: 'covers-grid' },
+                ...(shown.length ? shown.map(coverEl) : [h('p', { class: 'sub', style: 'grid-column:1/-1;margin:.6rem 0;color:rgba(255,244,226,.6)' }, allOnShelf.length ? 'No books match your search on this shelf.' : 'This shelf is empty. Add your first book.')]))
+            : [
+                h('div', { class: 'shelf-bay' },
+                  h('div', { class: 'shelf-row' },
+                    ...shown.map((bk, idx) => spineEl(bk, shown.length >= 3 && idx === shown.length - 1 && shown.length < 10)),
+                    h('button', { type: 'button', class: 'book-add-slot', title: `Add book to ${sh.name}`, onclick: () => bookSheet(null, sh.id) }, icon('plus', 16), h('span', {}, 'Add book')))),
+                h('div', { class: 'shelf-plank', 'aria-hidden': 'true' }),
+              ];
+          return h('section', { class: 'shelf-unit' },
+            h('div', { class: 'shelf-top' },
+              h('div', { class: 'shelf-top-title' }, h('h3', {}, sh.name), h('small', {}, `${allOnShelf.length} ${allOnShelf.length === 1 ? 'book' : 'books'}${sh.description ? ` · ${sh.description}` : ''}`)),
+              h('div', { class: 'shelf-actions' },
+                h('button', { type: 'button', title: 'Add book to this shelf', onclick: () => bookSheet(null, sh.id) }, icon('plus', 14), 'Book'),
+                h('button', { type: 'button', title: 'Edit shelf', 'aria-label': `Edit ${sh.name}`, onclick: () => shelfSheet(sh, lib.id) }, icon('pencil', 14)))),
+            body);
+        }),
+        h('button', {
+          type: 'button',
+          class: 'shelf-add-bar',
+          onclick: () => shelfSheet(null, lib.id),
+        }, icon('plus', 16), 'Add another shelf'),
+      );
     }
     paintShelves();
     ctx.main(h('div', { class: 'lib-page' }, tabs, banner, toolbar, shelvesHost));
@@ -200,6 +202,11 @@ export async function libraryView(activeId, ctx) {
   function librarySheet(existing, focusLinks = false) {
     const name = h('input', { type: 'text', maxlength: 80, required: '', value: existing?.name || '', placeholder: 'e.g. Study Library, Finance & Business, Fiction' });
     const desc = h('input', { type: 'text', maxlength: 300, value: existing?.description || '', placeholder: 'What belongs in this library?' });
+    const shelvesInput = !existing ? h('textarea', {
+      rows: 3,
+      maxlength: 1200,
+      placeholder: 'Main Shelf\nReference\nFavorites',
+    }, 'Main Shelf') : null;
     let theme = existing?.theme || 'walnut';
     const linked = new Map((existing?.linkedApps || []).map((x) => [x.appId, x.note || '']));
     const err = h('p', { class: 'err', role: 'alert' });
@@ -248,7 +255,10 @@ export async function libraryView(activeId, ctx) {
               await lapi('PATCH', `/libraries/${existing.id}`, { name: name.value, description: desc.value, theme, linkedApps });
               d.close(); toast('Library updated'); reload(existing.id);
             } else {
-              const r = await lapi('POST', '/libraries', { name: name.value, description: desc.value, theme, linkedApps });
+              const shelfNames = shelvesInput.value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+              const body = { name: name.value, description: desc.value, theme, linkedApps };
+              if (shelfNames.length) body.shelves = shelfNames;
+              const r = await lapi('POST', '/libraries', body);
               d.close(); toast('Library created'); reload(r.library.id);
             }
           } catch (x) { err.textContent = x.message; save.disabled = false; }
@@ -256,6 +266,7 @@ export async function libraryView(activeId, ctx) {
       },
         h('label', {}, 'Library name', name),
         h('label', {}, 'Description (optional)', desc),
+        shelvesInput ? h('label', {}, 'Shelves (one per line)', shelvesInput) : null,
         h('div', { class: 'field' }, h('span', { class: 'lbl' }, 'Wood & shelf finish'), themeRow),
         h('div', { class: 'field' }, h('span', { class: 'lbl' }, 'Link to other Universe apps (shows a live shelf shortcut inside those apps)'), linksGrid),
         err,
@@ -264,7 +275,7 @@ export async function libraryView(activeId, ctx) {
   }
 
   function shelfSheet(existing, libraryId) {
-    const name = h('input', { type: 'text', maxlength: 80, required: '', value: existing?.name || '', placeholder: 'e.g. Currently Reading, Investing, Textbooks' });
+    const name = h('input', { type: 'text', maxlength: 80, required: '', value: existing?.name || '', placeholder: 'e.g. Investing, Textbooks, Favorites' });
     const desc = h('input', { type: 'text', maxlength: 240, value: existing?.description || '', placeholder: 'Optional shelf label or subtitle' });
     const libSel = h('select', { 'data-sheet': '', 'aria-label': 'Library' }, state.libraries.map((l) => h('option', { value: l.id }, l.name)));
     libSel.value = existing?.libraryId || libraryId;
@@ -302,7 +313,6 @@ export async function libraryView(activeId, ctx) {
   }
 
   function inspectBook(bk) {
-    let status = bk.status || 'unread';
     let rating = bk.rating || 0;
     const curPage = h('input', { type: 'number', min: 0, max: bk.pages || 50000, value: bk.currentPage || 0, style: 'max-width:7rem' });
     const sh = state.shelves.find((s) => s.id === bk.shelfId);
@@ -319,25 +329,9 @@ export async function libraryView(activeId, ctx) {
       }, icon('star', 18))));
     paintStars();
 
-    const statusSeg = h('div', { class: 'lib-seg' });
-    const paintStatus = () => statusSeg.replaceChildren(...[['unread', 'Unread'], ['reading', 'Reading'], ['finished', 'Finished']].map(([k, l]) =>
-      h('button', {
-        type: 'button',
-        class: status === k ? 'on' : '',
-        onclick: async () => {
-          status = k; paintStatus();
-          const patch = { status };
-          if (k === 'finished' && bk.pages > 0) { patch.currentPage = bk.pages; curPage.value = bk.pages; }
-          await lapi('PATCH', `/books/${bk.id}`, patch);
-          Object.assign(bk, patch);
-          render();
-        },
-      }, l)));
-    paintStatus();
-
     const noteArea = h('div', { class: 'row', style: 'margin-top:.6rem;flex-wrap:wrap;gap:.5rem' },
       linkedNode
-        ? h('button', { type: 'button', class: 'btn small', onclick: () => { d.close(); goto(`#/p/${linkedNode.id}`); } }, icon('file', 15), `Open notes: ${linkedNode.title || 'Untitled'}`)
+        ? h('button', { type: 'button', class: 'btn small', onclick: () => { d.close(); goto(`#/p/${linkedNode.id}`); } }, icon('file', 15), `Open notes: ${linkedNode.title || bk.title || 'Untitled'}`)
         : h('button', {
             type: 'button',
             class: 'btn small',
@@ -365,7 +359,6 @@ export async function libraryView(activeId, ctx) {
           bk.author ? h('div', { class: 'sub', style: 'margin:.1rem 0 .35rem' }, `by ${bk.author}`) : null,
           h('div', { class: 'sub', style: 'margin:0 0 .35rem' }, `${sh ? sh.name : 'Shelf'}${bk.pages ? ` · ${bk.currentPage || 0} / ${bk.pages} pages (${pct}%)` : ''}`),
           stars)),
-      h('div', { class: 'field' }, h('span', { class: 'lbl' }, 'Reading status'), h('div', { style: 'margin-top:.35rem' }, statusSeg)),
       bk.pages > 0 ? h('div', { class: 'field' }, h('span', { class: 'lbl' }, 'Current page'),
         h('div', { class: 'row', style: 'margin-top:.3rem;align-items:center' }, curPage, h('span', { class: 'sub', style: 'margin:0' }, `of ${bk.pages}`),
           h('button', {
@@ -373,9 +366,8 @@ export async function libraryView(activeId, ctx) {
             class: 'btn ghost small',
             onclick: async () => {
               const p = Math.max(0, Math.min(bk.pages, parseInt(curPage.value, 10) || 0));
-              const nextStatus = p >= bk.pages ? 'finished' : p > 0 ? 'reading' : status;
-              await lapi('PATCH', `/books/${bk.id}`, { currentPage: p, status: nextStatus });
-              bk.currentPage = p; bk.status = nextStatus; status = nextStatus; paintStatus(); render(); toast('Progress saved');
+              await lapi('PATCH', `/books/${bk.id}`, { currentPage: p });
+              bk.currentPage = p; render(); toast('Progress saved');
             },
           }, 'Update'))) : null,
       bk.summary ? h('div', { class: 'field' }, h('span', { class: 'lbl' }, 'Notes / summary'), h('p', { style: 'margin:.3rem 0 0;color:var(--dim);font-size:.88rem;white-space:pre-wrap' }, bk.summary)) : null,
@@ -400,8 +392,6 @@ export async function libraryView(activeId, ctx) {
     const author = h('input', { type: 'text', maxlength: 120, value: existing?.author || '', placeholder: 'Author name' });
     const pages = h('input', { type: 'number', min: 0, max: 50000, value: existing?.pages || '', placeholder: 'e.g. 320' });
     const currentPage = h('input', { type: 'number', min: 0, max: 50000, value: existing?.currentPage || '', placeholder: '0' });
-    const statusSel = h('select', { 'aria-label': 'Status' }, [['unread', 'Unread'], ['reading', 'Reading'], ['finished', 'Finished']].map(([v, l]) => h('option', { value: v }, l)));
-    statusSel.value = existing?.status || 'unread';
     const bindSel = h('select', { 'aria-label': 'Binding style' }, BINDINGS.map((b) => h('option', { value: b.id }, b.label)));
     bindSel.value = existing?.binding || 'cloth';
 
@@ -410,7 +400,7 @@ export async function libraryView(activeId, ctx) {
     nodeSel.value = existing?.nodeId || '';
 
     const tags = h('input', { type: 'text', value: (existing?.tags || []).join(' '), placeholder: 'space-separated tags' });
-    const summary = h('textarea', { rows: 2, maxlength: 2000, placeholder: 'Short synopsis or why you want to read it…' }, existing?.summary || '');
+    const summary = h('textarea', { rows: 2, maxlength: 2000, placeholder: 'Short synopsis or notes…' }, existing?.summary || '');
 
     let spineColor = existing?.spineColor || SWATCHES[Math.floor(Math.random() * SWATCHES.length)][0];
     let accentColor = existing?.accentColor || SWATCHES.find((s) => s[0] === spineColor)?.[1] || '#F3D299';
@@ -468,7 +458,6 @@ export async function libraryView(activeId, ctx) {
             shelfId: shelfSel.value,
             title: title.value,
             author: author.value,
-            status: statusSel.value,
             pages: parseInt(pages.value, 10) || 0,
             currentPage: parseInt(currentPage.value, 10) || 0,
             spineColor,
@@ -482,6 +471,10 @@ export async function libraryView(activeId, ctx) {
           try {
             if (existing) await lapi('PATCH', `/books/${existing.id}`, payload);
             else await lapi('POST', '/books', payload);
+            if (payload.nodeId) {
+              await loadNodes().catch(() => {});
+              window.dispatchEvent(new Event('pulsar:tree'));
+            }
             const targetShelf = state.shelves.find((s) => s.id === shelfSel.value);
             d.close(); toast(existing ? 'Book saved' : 'Book placed on shelf'); reload(targetShelf?.libraryId || curId);
           } catch (x) { err.textContent = x.message; save.disabled = false; }
@@ -491,11 +484,10 @@ export async function libraryView(activeId, ctx) {
         h('label', {}, 'Author', author),
         h('label', {}, 'Shelf', shelfSel),
         h('div', { class: 'row', style: 'gap:.6rem' }, h('label', { style: 'flex:1' }, 'Total pages', pages), h('label', { style: 'flex:1' }, 'Current page', currentPage)),
-        h('label', {}, 'Status', statusSel),
         h('label', {}, 'Binding style', bindSel),
         h('div', { class: 'field' }, h('span', { class: 'lbl' }, 'Book spine color'), swRow),
         h('div', { class: 'field' }, h('span', { class: 'lbl' }, 'Cover artwork'), h('div', { class: 'row', style: 'margin-top:.3rem;align-items:center' }, coverBtn, coverStatus)),
-        h('label', {}, 'Linked Pulsar page (optional)', nodeSel),
+        h('label', {}, 'Linked Pulsar page (optional — page title syncs to book title)', nodeSel),
         h('label', {}, 'Tags', tags),
         h('label', {}, 'Summary / notes', summary),
         err,

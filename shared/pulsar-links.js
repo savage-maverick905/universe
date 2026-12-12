@@ -37,7 +37,7 @@ export function linkedLibrariesPanel(appId, { compact = false } = {}) {
           shelf,
           el('div', { class: 'pl-card-meta' },
             el('b', {}, lib.name),
-            el('small', {}, `${lib.bookCount} ${lib.bookCount === 1 ? 'book' : 'books'} · ${lib.shelfCount} ${lib.shelfCount === 1 ? 'shelf' : 'shelves'}${lib.readingCount ? ` · ${lib.readingCount} reading` : ''}`)),
+            el('small', {}, `${lib.bookCount} ${lib.bookCount === 1 ? 'book' : 'books'} · ${lib.shelfCount} ${lib.shelfCount === 1 ? 'shelf' : 'shelves'}`)),
           el('span', { class: 'pl-card-go', 'aria-hidden': 'true' }, icon('chevright', 16)));
       });
       host.replaceChildren(

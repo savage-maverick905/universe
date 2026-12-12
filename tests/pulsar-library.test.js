@@ -89,3 +89,28 @@ test('libraries, shelves, books: CRUD, progress, linked note page, cross-app que
   assert.equal(delLib.json.deletedBooks, 1);
   assert.equal((await R('GET', `/nodes/${noteRes.json.node.id}`, a)).status, 200);
 });
+
+test('creating a library with multiple shelves and syncing linked Pulsar page title to the book title', async () => {
+  const { t, a } = await setup();
+  const R = (m, p, body) => t.request(m, B + p, { cookie: a.cookie, body });
+
+  const cr = await R('POST', '/libraries', {
+    name: 'Research',
+    theme: 'walnut',
+    shelves: ['Shelf One', 'Shelf Two', 'Shelf Three'],
+  });
+  assert.equal(cr.status, 201);
+  assert.equal(cr.json.shelves.length, 3);
+  assert.deepEqual(cr.json.shelves.map((s) => s.name), ['Shelf One', 'Shelf Two', 'Shelf Three']);
+
+  const page = (await R('POST', '/nodes', { kind: 'page', title: 'Draft Page' })).json.node;
+  const bk = (await R('POST', '/books', {
+    shelfId: cr.json.shelves[1].id,
+    title: 'Deep Work',
+    nodeId: page.id,
+  })).json.book;
+  assert.equal((await R('GET', `/nodes/${page.id}`)).json.node.title, 'Deep Work');
+
+  await R('PATCH', `/books/${bk.id}`, { title: 'Deep Work (Revised)' });
+  assert.equal((await R('GET', `/nodes/${page.id}`)).json.node.title, 'Deep Work (Revised)');
+});

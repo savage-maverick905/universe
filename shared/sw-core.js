@@ -8,7 +8,7 @@ const CACHE = `${prefix}-${version}`;
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE)
-    .then((c) => Promise.all(shell.map((u) => c.add(u).catch(() => {}))))
+    .then((c) => Promise.all(shell.map((u) => c.add(new Request(u, { cache: 'no-cache' })).catch(() => {}))))
     .then(() => self.skipWaiting()));
 });
 
@@ -28,7 +28,7 @@ self.addEventListener('fetch', (event) => {
     const cache = await caches.open(CACHE);
     const stored = () => cache.match(req, { ignoreSearch: true }).then((hit) => hit || (req.mode === 'navigate' ? cache.match(shell[0]) : undefined));
     try {
-      const res = await Promise.race([fetch(req), new Promise((_, no) => setTimeout(() => no(new Error('slow')), 4000))]);
+      const res = await Promise.race([fetch(req, { cache: 'no-cache' }), new Promise((_, no) => setTimeout(() => no(new Error('slow')), 4000))]);
       if (res.ok && res.type === 'basic') cache.put(req, res.clone()).catch(() => {});
       return res;
     } catch (err) {
