@@ -11,6 +11,14 @@
 //  loan_out    you lend money: cash leaves, you are owed it. NOT an expense.   repay_in:  someone pays you back. NOT income.
 //  loan_in     you borrow money: cash arrives, you owe it. NOT income.         repay_out: you pay a loan back. NOT an expense.
 // Gifts are ordinary income / expense with a category (they are not debts). Voided transactions are ignored everywhere.
+//
+// SET ASIDES (earmarks inside ONE account). A Set Aside never moves money: the cash stays in its parent account, so the parent's ledger
+// balance is unchanged by creating, topping up or releasing one. It only marks part of that balance as spoken for.
+//  earmarked   = opening amount + top-ups - releases (kept on the Set Aside itself)
+//  spent       = what expenses / outgoing transfers (+ their fee) / decrease-adjustments tagged to it took out of the parent
+//  remaining   = earmarked - spent (never below zero: a spend larger than what is left is refused)
+//  available   = parent balance - remaining of every ACTIVE Set Aside whose includeInBalance is OFF (those are locked away)
+// A Set Aside that reaches zero by spending dissolves itself (and wakes up again if a void / edit gives money back).
 export const TYPES = ['income', 'expense', 'transfer', 'refund', 'adjustment', 'loan_out', 'loan_in', 'repay_in', 'repay_out'];
 export const DEBT_TYPES = ['loan_out', 'loan_in', 'repay_in', 'repay_out'];
 
@@ -167,4 +175,44 @@ export function accountHistory(account, txns) {
   let bal = account.openingBalanceMinor || 0;
   const out = rows.map((t) => { const d = postings(t).filter((p) => p.accountId === account.id).reduce((s, p) => s + p.deltaMinor, 0); bal += d; return { transactionId: t.id, deltaMinor: d, balanceAfterMinor: bal }; });
   return out.reverse();
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Set Asides
+// ---------------------------------------------------------------------------------------------------------------------
+// How much of its Set Aside a transaction used up (0 when it is not tagged, is voided, or is not a kind of outgoing money).
+export function setAsideSpendMinor(t) {
+  if (!t || !t.setAsideId || !isPosted(t)) return 0;
+  if (t.type === 'expense') return t.amountMinor;
+  if (t.type === 'transfer') return t.amountMinor + (t.feeMinor || 0);
+  if (t.type === 'adjustment' && t.direction === 'decrease') return t.amountMinor;
+  return 0;
+}
+
+// One pass over the transactions: Map(setAsideId -> minor units spent). Build it once and reuse it for every Set Aside.
+export function spendIndex(txns) {
+  const out = new Map();
+  for (const t of txns) { const m = setAsideSpendMinor(t); if (m) out.set(t.setAsideId, (out.get(t.setAsideId) || 0) + m); }
+  return out;
+}
+
+// spends: the transactions themselves, or the Map from spendIndex().
+export function setAsideState(sa, spends) {
+  let toppedUp = 0, released = 0;
+  for (const e of sa.events || []) { if (e.kind === 'top_up') toppedUp += e.amountMinor || 0; else if (e.kind === 'release') released += e.amountMinor || 0; }
+  const spent = spends instanceof Map ? (spends.get(sa.id) || 0) : (spends || []).filter((t) => t.setAsideId === sa.id).reduce((s, t) => s + setAsideSpendMinor(t), 0);
+  const earmarked = (sa.amountMinor || 0) + toppedUp - released, remaining = earmarked - spent;
+  return { earmarkedMinor: earmarked, toppedUpMinor: toppedUp, releasedMinor: released, spentMinor: spent, remainingMinor: remaining, depleted: remaining <= 0 };
+}
+
+// What one account really has to spend. Dissolved Set Asides hold nothing. A negative remainder (only possible if old data was
+// edited by hand) is treated as zero so it can never ADD to the available balance.
+export function accountAvailability(balanceMinor, accountId, setAsides, spends) {
+  let locked = 0, counted = 0, count = 0;
+  for (const sa of setAsides || []) {
+    if (sa.parentAccountId !== accountId || sa.status !== 'active') continue;
+    const left = Math.max(0, setAsideState(sa, spends).remainingMinor);
+    count++; if (sa.includeInBalance) counted += left; else locked += left;
+  }
+  return { balanceMinor, setAsideMinor: locked, countedMinor: counted, setAsideCount: count, availableMinor: balanceMinor - locked };
 }

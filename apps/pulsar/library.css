@@ -447,3 +447,28 @@ html[data-theme=light] .lib-app-pill { color: #b54208; background: rgba(255,107,
 .shelf-add-bar:hover {
   border-color: var(--orange); color: var(--orange-light); background: rgba(255, 107, 26, .08);
 }
+
+/* =====================================================================================================================
+   Library on the Obsidian design system: elevated bookshelf cards, the linked-libraries strip, the page toolbar.
+   ===================================================================================================================== */
+.lib-head h1 { font-family: var(--font-display); letter-spacing: -.035em; }
+.lib-tab { border-radius: 14px; border: 1px solid var(--hairline); transition: border-color var(--dur), background-color var(--dur), transform .1s var(--ease); }
+.lib-tab.on { border-color: rgba(255,138,61,.5); box-shadow: 0 0 0 3px var(--orange-soft); }
+.lib-tab:active { transform: scale(.98); }
+.lib-banner { border: 1px solid var(--hairline); border-radius: var(--r-lg); box-shadow: var(--shadow-2); }
+.lib-app-pill { min-height: 2.25rem; border-radius: 999px; border: 1px solid var(--hairline); }
+.lib-toolbar { gap: .6rem; }
+.lib-search { border-radius: 13px; border: 1px solid var(--line-strong); background: var(--bg2); }
+.lib-search:focus-within { border-color: var(--orange); box-shadow: 0 0 0 3px var(--orange-soft); }
+.lib-seg { border-radius: 13px; border: 1px solid var(--line-strong); background: var(--bg2); padding: 3px; }
+.lib-seg button { min-height: 2.25rem; border-radius: 10px; } .lib-seg button.on { background: var(--raise); box-shadow: 0 1px 0 var(--inner-hl) inset, 0 1px 6px rgba(0,0,0,.4); }
+.shelf-unit { border-radius: var(--r-lg); box-shadow: var(--shadow-2); }
+.book-spine { transition: transform .18s var(--ease), filter .18s; }
+.book-spine:focus-visible { outline: 2px solid var(--orange); outline-offset: 3px; }
+.shelf-actions button { min-width: var(--touch); min-height: var(--touch); border-radius: 12px; }
+
+/* Orbit / Nova / Jupiter link strip (shared/pulsar-links.js): sits on every app that links a library */
+.pl-strip { border: 1px solid var(--hairline); border-radius: var(--r); background: linear-gradient(180deg, rgba(255,255,255,.035), transparent 50%), var(--card); box-shadow: var(--shadow-1); }
+.pl-card { border: 1px solid var(--hairline); border-radius: 14px; transition: transform .15s var(--ease), border-color var(--dur); }
+@media (hover: hover) { .pl-card:hover { transform: translateY(-2px); border-color: rgba(255,138,61,.4); } }
+.pl-card-meta small { color: var(--mute); }

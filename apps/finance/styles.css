@@ -166,3 +166,80 @@ dialog details { margin-top: .9rem; }
   display: inline-flex; align-items: center; justify-content: center;
   background: var(--raise); border: 1px dashed var(--line-strong); color: var(--orange-light);
 }
+
+/* =====================================================================================================================
+   Orbit on the Obsidian design system: the home hero, account and Set Aside cards, balance-inclusion chips, monthly loan limit
+   headroom bars, the transaction feed, and the alert popup / Pulsar sync settings cards.
+   ===================================================================================================================== */
+:root { --pos: var(--success); --neg: var(--bad-text); --warn: var(--warning); }
+
+/* Hero: the one big number, with Available / Set aside underneath */
+.hero { position: relative; overflow: hidden; padding: 1.35rem 1.25rem 1.2rem; border-radius: var(--r-lg); border: 1px solid var(--hairline);
+  background: radial-gradient(26rem 13rem at 100% -10%, rgba(255,138,61,.22), transparent 70%), radial-gradient(22rem 14rem at -10% 110%, rgba(255,107,26,.16), transparent 70%), linear-gradient(180deg, rgba(255,255,255,.045), transparent 55%), var(--card);
+  box-shadow: var(--shadow-2); }
+.hero small { color: var(--dim); font-size: var(--fs-sm); font-weight: 550; letter-spacing: .01em; }
+.hero .big { font-size: var(--fs-hero); margin: .2rem 0 .1rem; }
+.hero .chips { margin-top: .65rem; }
+.hero-split { gap: .45rem; }
+.hero-split .chip-strong { font-weight: 650; }
+
+/* Accounts: bank badge, name, balance; the Available / Set aside line sits under the name */
+.acc, .txn { min-height: 3.5rem; padding: .7rem 0; border-top: 1px solid var(--hairline); transition: background-color var(--dur); }
+@media (hover: hover) { .acc:hover, .txn:hover { background: rgba(255,255,255,.025); } }
+.acc .txt, .txn .txt { display: flex; flex-direction: column; min-width: 0; flex: 1; gap: .1rem; }
+.acc .txt small, .txn .txt small { color: var(--mute); font-size: var(--fs-xs); }
+.acc .txt .sa-line { color: var(--orange-light); font-weight: 550; }
+.acc > b, .txn > b, .txn .amt { font-variant-numeric: tabular-nums; letter-spacing: -.01em; white-space: nowrap; }
+.subacc { margin-left: 1.1rem; padding-left: .9rem; border-left: 2px solid var(--line-strong); }
+
+/* Set Asides: nested under their account */
+.sa-card .page-head { margin-bottom: .6rem; }
+.sa-summary { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; margin-bottom: .8rem; }
+.sa-summary > span { display: grid; gap: .1rem; padding: .65rem .8rem; background: var(--bg2); border: 1px solid var(--hairline); border-radius: 13px; }
+.sa-summary small { color: var(--mute); font-size: var(--fs-xs); font-weight: 550; text-transform: uppercase; letter-spacing: .06em; }
+.sa-summary b { font-size: var(--fs-lg); font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+.sa-summary > span:first-child b { color: var(--success-text); }
+.sa-row { display: grid; gap: .45rem; padding: .85rem .9rem; margin-top: .55rem; background: var(--bg2); border: 1px solid var(--hairline); border-left: 3px solid var(--orange); border-radius: 13px; }
+.sa-top { display: flex; align-items: flex-start; justify-content: space-between; gap: .75rem; }
+.sa-top .txt { display: grid; min-width: 0; } .sa-top small { color: var(--mute); }
+.sa-left { font-size: var(--fs-lg); letter-spacing: -.02em; white-space: nowrap; }
+.sa-toggle { padding: 0; min-height: 0; font-size: var(--fs-sm); color: var(--dim); }
+.sa-gone { display: flex; justify-content: space-between; gap: .75rem; padding: .35rem 0; border-top: 1px solid var(--hairline); }
+.sa-home { text-decoration: none; color: inherit; }
+.set-aside-chip { color: var(--orange-light); background: var(--orange-soft); border: 1px solid rgba(255,138,61,.35); }
+.set-aside-note { margin: -.3rem 0 .4rem; padding: .5rem .7rem; color: var(--orange-light); background: var(--orange-soft); border-radius: 10px; }
+.bulk-setaside { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: .1rem 0 .4rem; }
+.row.tight { gap: .5rem; flex-wrap: wrap; }
+
+/* Monthly loan limit: headroom bars, source badge, live verdict inside the form */
+.loan-card { display: block; text-decoration: none; color: inherit; }
+.loan-card > .line { padding: 0; align-items: center; }
+.loan-card .rationale { margin: .6rem 0 .2rem; padding: .65rem .8rem; color: var(--dim); font-size: var(--fs-sm); background: var(--bg2); border: 1px solid var(--hairline); border-radius: 12px; }
+.src-badge { color: var(--info-text) !important; background: var(--info-soft) !important; border: 1px solid rgba(96,165,250,.3); }
+.src-badge.ai { color: var(--orange-light) !important; background: var(--orange-soft) !important; border-color: rgba(255,138,61,.35); }
+.neg { color: var(--neg); }
+.loan-check { padding: .6rem .8rem; border-radius: 12px; font-size: var(--fs-sm); line-height: 1.4; border: 1px solid transparent; }
+.loan-check.near_limit { color: var(--warning-text); background: var(--warning-soft); border-color: rgba(251,191,36,.3); }
+.loan-check.warn { color: var(--warning-text); background: var(--warning-soft); border-color: rgba(251,191,36,.35); }
+.loan-check.block { color: var(--danger-text); background: var(--danger-soft); border-color: rgba(229,72,77,.4); }
+
+/* Feed: day headers and amounts read at a glance */
+.dayhead { margin: 1rem 0 .1rem; font-size: var(--fs-xs); font-weight: 650; letter-spacing: .07em; text-transform: uppercase; color: var(--mute); }
+.pos { color: var(--success-text); }
+.ico { border-radius: 12px; }
+.fab { width: 3.5rem; height: 3.5rem; color: #120700; box-shadow: 0 1px 0 rgba(255,255,255,.35) inset, 0 12px 30px -8px var(--orange-glow); right: max(1rem, var(--safe-r)); }
+
+/* Settings cards: alert popup, Pulsar sync */
+.perm-row, .delay-row { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem; margin: .5rem 0; }
+.delay-row input { width: 6.5rem; text-align: center; }
+.presets { margin: 0 0 .6rem; }
+.overlay-panel .field { margin-top: 1rem; } .overlay-panel input[type=number] { width: 7rem; }
+.pulsar-panel .sync-opt small { margin-top: .1rem; }
+.sync-status { margin-top: .6rem; padding: .5rem .7rem; border-radius: 10px; background: var(--bg2); border: 1px solid var(--hairline); }
+.sync-status.ok { color: var(--success-text); } .sync-status.unavailable, .sync-status.forbidden, .sync-status.error { color: var(--warning-text); }
+.bulk-warn { padding: .7rem .85rem; color: var(--warning-text); background: var(--warning-soft); border-radius: 12px; }
+
+/* Cards in the review sheet and bulk rows share the same hairline language */
+.bulk-row, .bulk-check { background: var(--bg2); border: 1px solid var(--hairline); border-radius: 14px; }
+.bulk-loans .bulk-check { border-left: 3px solid var(--info); }
+@media (max-width: 640px) { .sa-summary { gap: .5rem; } }

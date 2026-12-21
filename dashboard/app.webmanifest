@@ -6,8 +6,8 @@
   "start_url": "/dashboard/",
   "scope": "/dashboard/",
   "display": "standalone",
-  "background_color": "#000000",
-  "theme_color": "#000000",
+  "background_color": "#0A0A0C",
+  "theme_color": "#0A0A0C",
   "categories": [
     "productivity",
     "utilities"

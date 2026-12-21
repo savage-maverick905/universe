@@ -16,6 +16,7 @@ public class BankListener extends NotificationListenerService {
     @Override
     public void onListenerConnected() {
         super.onListenerConnected();
+        Overlay.rearm(this); // popups waiting on a delay or a snooze are put back on the clock if the process was restarted
         try {
             // Alerts that arrived while the listener was not running are often still in the shade.
             StatusBarNotification[] now = getActiveNotifications();
@@ -42,7 +43,8 @@ public class BankListener extends NotificationListenerService {
             CharSequence big = x.getCharSequence(Notification.EXTRA_BIG_TEXT);
             CharSequence text = big != null ? big : x.getCharSequence(Notification.EXTRA_TEXT);
             CharSequence title = x.getCharSequence(Notification.EXTRA_TITLE);
-            Capture.add(this, sbn.getKey(), pkg, label, title == null ? "" : title.toString(), text == null ? "" : text.toString(), sbn.getPostTime());
+            String id = Capture.add(this, sbn.getKey(), pkg, label, title == null ? "" : title.toString(), text == null ? "" : text.toString(), sbn.getPostTime());
+            if (id != null) Overlay.onCaptured(this, id); // a NEW alert (not a repeat): schedules the popup if you switched it on and Android allows it
         } catch (Exception ignored) {
             // never crash the listener over one odd notification
         }

@@ -3,6 +3,7 @@ import { h, api, toast } from '../lib/api.js';
 import { S, select, accountOptions, acctName } from '../lib/forms.js';
 import { downloadPdf } from '/shared/pdf.js';
 import { saveFile } from '/shared/files.js';
+import { linkedLibrariesPanel } from '/shared/pulsar-links.js';
 import { money, axisMoney, monthLabel, signedFor, TYPE_LABEL } from '../lib/fmt.js';
 import { barChart, lineChart, donutChart, colorAt } from '../lib/charts.js';
 
@@ -72,6 +73,8 @@ export async function render({ frame }) {
     }
     return items;
   }
+  // Exporting a statement is a natural moment to refresh the Pulsar library (only if you turned that on; the server does nothing otherwise).
+  const afterExport = () => { api('POST', '/pulsar-sync/auto', { reason: 'export' }).catch(() => {}); };
   const pdfBtn = h('button', { class: 'btn small', onclick: async () => {
     if (!last) return; pdfBtn.disabled = true; pdfBtn.textContent = 'Preparing…';
     try {
@@ -86,11 +89,11 @@ export async function render({ frame }) {
           { heading: `Transactions (${txns.length})`, table: { columns: ['Date', 'Description', 'Category', 'Account', 'Amount'], rows: txns.map((t) => [t.localDate, t.description || t.counterparty || TYPE_LABEL[t.type], t.categoryPath || TYPE_LABEL[t.type], t.type === 'transfer' ? `${acctName(t.accountId)} > ${acctName(t.toAccountId)}` : acctName(t.accountId), money(signedFor(t, st.accountId || null), t.currency, { sign: true })]) } },
           { heading: 'Notes', text: sum.rules }] },
         `orbit-statement-${rg.from}-to-${rg.to}.pdf`);
-      toast('Statement downloaded');
+      toast('Statement downloaded'); afterExport();
     } catch (e) { toast(e.message); }
     pdfBtn.disabled = false; pdfBtn.textContent = 'Download PDF';
   } }, 'Download PDF');
-  const exportCsv = h('button', { class: 'btn ghost small', onclick: async () => { try { const r = await api('GET', `/export/transactions.csv${st.range === 'custom' ? `?from=${st.from}&to=${st.to}` : ''}`); await saveFile(r.csv, r.filename, 'text/csv'); toast(`${r.rows} rows exported`); } catch (e) { toast(e.message); } } }, 'Export CSV');
-  frame('more', h('div', { class: 'page-head' }, h('h1', {}, 'Reports'), h('div', { class: 'row tight' }, pdfBtn, exportCsv)), bar, out, h('a', { href: '#/more', class: 'backlink' }, icon('back', 16), 'Back'));
+  const exportCsv = h('button', { class: 'btn ghost small', onclick: async () => { try { const r = await api('GET', `/export/transactions.csv${st.range === 'custom' ? `?from=${st.from}&to=${st.to}` : ''}`); await saveFile(r.csv, r.filename, 'text/csv'); toast(`${r.rows} rows exported`); afterExport(); } catch (e) { toast(e.message); } } }, 'Export CSV');
+  frame('more', h('div', { class: 'page-head' }, h('h1', {}, 'Reports'), h('div', { class: 'row tight' }, pdfBtn, exportCsv)), bar, out, linkedLibrariesPanel('finance'), h('a', { href: '#/more', class: 'backlink' }, icon('back', 16), 'Back'));
   await go();
 }

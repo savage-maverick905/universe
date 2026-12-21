@@ -181,3 +181,32 @@ h1.pt{font-size:1.8rem;letter-spacing:-.02em;margin-bottom:.4rem}
   .dbt td:last-child{position:absolute;top:.35rem;right:.4rem;width:auto;padding:0}
   .dbt td input:not([type=checkbox]){width:100%;border:1px solid var(--line);border-radius:10px;padding:.3rem .6rem;background:var(--bg2)}
 }
+
+/* =====================================================================================================================
+   Pulsar on the Obsidian design system: a clean editorial workspace, refined notes / journal / database views.
+   ===================================================================================================================== */
+html[data-theme=light] { --hairline: rgba(0,0,0,.08); --inner-hl: rgba(255,255,255,.8); --shadow-1: 0 1px 0 var(--inner-hl) inset, 0 4px 14px rgba(20,20,40,.08); --shadow-2: 0 1px 0 var(--inner-hl) inset, 0 12px 28px rgba(20,20,40,.12);
+  --success-text: #047857; --warning-text: #B45309; --danger-text: #B91C1C; --info-text: #1D4ED8; --orange-light: #C2410C; }
+.psb { background: var(--bg2); border-right: 1px solid var(--hairline); }
+.nav a, .nav button, .trow { border-radius: 10px; min-height: 2.25rem; transition: background-color var(--dur), color var(--dur); }
+.nav a[aria-current=page], .trow.cur { background: linear-gradient(90deg, var(--orange-soft), transparent); box-shadow: inset 2px 0 0 var(--orange); color: var(--text); }
+.top { background: color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter: saturate(160%) blur(16px); -webkit-backdrop-filter: saturate(160%) blur(16px); border-bottom: 1px solid var(--hairline); padding-top: max(.4rem, var(--safe-t)); }
+.content { max-width: var(--maxw); }
+h1.pt, .title { font-family: var(--font-display); font-weight: 750; letter-spacing: -.035em; line-height: 1.12; }
+.h2s { color: var(--mute); font-size: var(--fs-xs); font-weight: 650; letter-spacing: .07em; text-transform: uppercase; }
+.meta, .sub { color: var(--mute); }
+.chip { border-radius: 999px; border: 1px solid var(--hairline); }
+.t-quote { border-left: 3px solid var(--orange); color: var(--dim); }
+.t-code, .txt code { border: 1px solid var(--hairline); border-radius: 8px; }
+.tablewrap { border: 1px solid var(--hairline); border-radius: 12px; }
+.edbar { background: color-mix(in srgb, var(--raise) 88%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border: 1px solid var(--hairline); border-radius: 14px; box-shadow: var(--shadow-1); }
+.tbtn { min-width: 2.25rem; min-height: 2.25rem; border-radius: 9px; }
+.card2, .entry, .panel2, .menu { border: 1px solid var(--hairline); border-radius: var(--r); box-shadow: var(--shadow-1); }
+.card2 { transition: transform .15s var(--ease), border-color var(--dur); }
+@media (hover: hover) { .card2:hover { transform: translateY(-2px); border-color: rgba(255,138,61,.35); } }
+.menu { box-shadow: var(--shadow-pop); }
+.dbt, .vtabs { border-radius: 12px; }
+.bcard { border: 1px solid var(--hairline); border-radius: 13px; box-shadow: var(--shadow-1); }
+.toast { border-radius: 999px; }
+.empty { border: 1px dashed var(--line-strong); border-radius: var(--r); }
+.netpill { border-radius: 999px; }

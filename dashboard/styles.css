@@ -94,3 +94,35 @@ body[data-page=assistant] .main { padding-bottom: calc(4.5rem + var(--safe-b)); 
 .msg.rich { white-space: normal; } .md > * { margin: 0 0 .55rem; } .md > *:last-child { margin-bottom: 0; } .md p { line-height: 1.55; } .md .md-h { font-weight: 700; }
 .md ul, .md ol { padding-left: 1.25rem; } .md li { margin: .2rem 0; } .md strong { font-weight: 650; } .md code { padding: .05rem .3rem; font-size: .85em; background: var(--raise); border-radius: 6px; } .md pre { overflow-x: auto; padding: .6rem .75rem; background: var(--raise); border-radius: 10px; } .md pre code { padding: 0; background: none; } .md a { color: var(--orange); }
 .md-table { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; } .md-table table { width: 100%; border-collapse: collapse; font-size: .85rem; } .md-table th { text-align: left; font-weight: 600; color: var(--dim); white-space: nowrap; } .md-table th, .md-table td { padding: .45rem .65rem; border-bottom: 1px solid var(--line); } .md-table tr:last-child td { border-bottom: 0; } .md-table td.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+/* =====================================================================================================================
+   Dashboard on the Obsidian design system: bento launcher, app tiles, Nebula assistant, report cards.
+   ===================================================================================================================== */
+.hello { border-radius: var(--r-lg); border: 1px solid var(--hairline); box-shadow: var(--shadow-2);
+  background: radial-gradient(28rem 14rem at 100% -20%, rgba(255,138,61,.24), transparent 70%), radial-gradient(22rem 12rem at -10% 120%, rgba(255,107,26,.14), transparent 70%), linear-gradient(180deg, rgba(255,255,255,.05), transparent 60%), var(--card); }
+.hello h1 { font-family: var(--font-display); font-size: var(--fs-hero); letter-spacing: -.04em; }
+.home-sections { display: grid; gap: 1.25rem; }
+.app { border-radius: var(--r); border: 1px solid var(--hairline); background: linear-gradient(180deg, rgba(255,255,255,.04), transparent 55%), var(--card); box-shadow: var(--shadow-1);
+  transition: transform .15s var(--ease), border-color var(--dur), box-shadow var(--dur); }
+@media (hover: hover) { .app:hover { transform: translateY(-2px); border-color: rgba(255,138,61,.35); box-shadow: var(--shadow-2); } }
+.app:active { transform: scale(.98); }
+.app > div:last-child b { letter-spacing: -.015em; } .app > div:last-child small { color: var(--mute); }
+.ico { border-radius: 14px; box-shadow: 0 1px 0 rgba(255,255,255,.18) inset, 0 8px 18px -10px var(--orange-glow); }
+
+/* Nebula */
+.chat { border-radius: var(--r-lg); }
+.msg { border-radius: 18px; line-height: 1.5; }
+.msg.user { color: #120700; background: linear-gradient(180deg, var(--orange-hover), var(--orange)); }
+.msg.assistant { background: var(--raise); border: 1px solid var(--hairline); }
+.composer { border-radius: 20px; background: rgba(29,29,34,.9); border: 1px solid var(--line-strong); box-shadow: var(--shadow-1); }
+.composer:focus-within { border-color: var(--orange); box-shadow: 0 0 0 3px var(--orange-soft); }
+.chat-empty .orb { box-shadow: 0 0 60px -10px var(--orange-glow); }
+.chips .chip { min-height: 2.25rem; border-radius: 999px; background: var(--raise); border: 1px solid var(--hairline); }
+.draft-card, .gate-card { border-radius: var(--r); border: 1px solid var(--hairline); background: var(--card); box-shadow: var(--shadow-1); }
+
+/* Reports */
+.tbl { border-collapse: separate; border-spacing: 0; width: 100%; background: var(--card); border: 1px solid var(--hairline); border-radius: var(--r); overflow: hidden; }
+.tbl th { color: var(--mute); font-size: var(--fs-xs); font-weight: 650; letter-spacing: .06em; text-transform: uppercase; background: var(--bg2); }
+.tbl th, .tbl td { padding: .65rem .8rem; border-bottom: 1px solid var(--hairline); }
+.tbl tr:last-child td { border-bottom: 0; }
+.report-form input[type=number], .report-form input[type=date] { min-height: var(--touch); }

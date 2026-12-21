@@ -1,6 +1,9 @@
 // Orbit's "smart" layer: plain, checkable maths over your own transactions. No AI provider is involved and nothing leaves the server,
 // so it works without an API key and behind the PIN like everything else. It learns from how YOU record things.
 import { addDays, addMonths, daysBetween, endOfMonth, startOfMonth } from './dates.js';
+import { summarize, accountBalances, accountAvailability, spendIndex, countsInTotal } from './ledger.js';
+import { debtState } from './debts.js';
+import { MAX_MINOR } from './money.js';
 import { formatMoney } from './money.js';
 import { budgetStatus } from './budgets.js';
 import { byId, pathOf } from './categories.js';
@@ -71,4 +74,79 @@ export function insights({ txns, cats, accounts, budgets, today, currency, custo
   if (loose) out.push({ kind: 'tidy', tone: 'info', title: `${loose} transaction${loose === 1 ? '' : 's'} without a category`, detail: 'Categorising them makes your reports and budgets more accurate.' });
   const order = { bad: 0, warn: 1, info: 2, good: 3 };
   return out.sort((a, b) => order[a.tone] - order[b.tone]).slice(0, 8);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Monthly loan limit. Every figure is worked out HERE, from your own records, and the formula below is the whole story when no AI is
+// configured. When an AI provider is available it only receives the summary figures from loanInputs() and may only pick a value inside
+// the band this file computes (clampAiLimit): it can make the limit stricter, never looser than the formula, and never invalid.
+// ---------------------------------------------------------------------------------------------------------------------
+export const LOAN_HISTORY_MONTHS = 3, UNDATED_REPAYMENT_MONTHS = 6;
+
+// Summary figures for one currency, as integer minor units. No names, ids or descriptions: this object is also what the AI is shown.
+export function loanInputs({ txns, debts, accounts, setAsides = [], today, currency }) {
+  const thisMonth = startOfMonth(today);
+  let income = 0, expense = 0, active = 0;
+  for (let i = 1; i <= LOAN_HISTORY_MONTHS; i++) {
+    const from = startOfMonth(addMonths(thisMonth, -i)), s = summarize(txns, { range: { from, to: endOfMonth(from) } })[currency];
+    if (s && (s.income || s.expense)) { active++; income += s.income; expense += s.netExpense; }
+  }
+  let avgIncome = active ? Math.round(income / active) : 0, avgExpense = active ? Math.round(expense / active) : 0, partial = false;
+  if (!active) { // a brand-new user: fall back to this month so far
+    const s = summarize(txns, { range: { from: thisMonth, to: today } })[currency];
+    if (s && s.income > 0) { avgIncome = s.income; avgExpense = s.netExpense; partial = true; }
+  }
+  const bal = accountBalances(accounts, txns), idx = spendIndex(txns);
+  const liquid = accounts.filter((a) => !a.archived && a.currency === currency && a.kind !== 'credit' && countsInTotal(a))
+    .reduce((t, a) => t + Math.max(0, accountAvailability(bal.get(a.id) || 0, a.id, setAsides, idx).availableMinor), 0);
+  let owed = 0, burden = 0, open = 0;
+  for (const d of debts) {
+    if (d.direction !== 'borrowed' || d.currency !== currency || d.archived) continue;
+    const st = debtState(d, txns, today); if (st.status !== 'open') continue;
+    open++; owed += st.outstandingMinor;
+    const months = d.dueDate ? Math.max(1, Math.ceil(daysBetween(today, d.dueDate) / 30)) : UNDATED_REPAYMENT_MONTHS; // an estimate: nobody records a repayment schedule
+    burden += Math.ceil(st.outstandingMinor / months);
+  }
+  return { currency, avgMonthlyIncomeMinor: avgIncome, avgMonthlyExpenseMinor: avgExpense, netMonthlyCashflowMinor: avgIncome - avgExpense, liquidBalanceMinor: liquid,
+    currentOwedMinor: owed, estimatedMonthlyRepaymentBurdenMinor: burden, openBorrowedDebts: open, monthsOfHistory: active, usingPartialMonth: partial, insufficientData: avgIncome <= 0 };
+}
+
+// The deterministic limit. Rules (all integer maths, rounded down so the limit never rounds up in your favour):
+//  capacity           = net monthly cashflow - estimated monthly repayments already committed
+//  borrow per month   = min(3 x capacity, 50% of a month's income)            (0 if capacity is not positive)
+//  total owed ceiling = min(3 x monthly income, what you owe now + 12 x capacity)   (what you owe now if capacity is not positive)
+//  no income recorded = 30% of the money you hold per month, 60% in total (never below what you already owe)
+export function loanLimitFormula(i) {
+  const money = (m) => formatMoney(m, i.currency), cap = i.netMonthlyCashflowMinor - i.estimatedMonthlyRepaymentBurdenMinor;
+  let maxBorrowMonthlyMinor, maxOwedMinor, why;
+  if (i.insufficientData) {
+    maxBorrowMonthlyMinor = Math.floor(i.liquidBalanceMinor * 0.3); maxOwedMinor = Math.max(i.currentOwedMinor, Math.floor(i.liquidBalanceMinor * 0.6));
+    why = `Orbit has no income recorded in the last ${LOAN_HISTORY_MONTHS} months, so it cannot judge what you can repay. This limit is based only on the ${money(i.liquidBalanceMinor)} you hold now. Record your income and recalculate for a fairer figure.`;
+  } else if (cap <= 0) {
+    maxBorrowMonthlyMinor = 0; maxOwedMinor = i.currentOwedMinor;
+    why = `Your usual spending${i.estimatedMonthlyRepaymentBurdenMinor ? ' and the repayments you already owe' : ''} take all of your usual income (${money(i.avgMonthlyIncomeMinor)} a month in, ${money(i.avgMonthlyExpenseMinor)} out${i.estimatedMonthlyRepaymentBurdenMinor ? `, about ${money(i.estimatedMonthlyRepaymentBurdenMinor)} of repayments` : ''}). There is no safe room to borrow more this month.`;
+  } else {
+    maxBorrowMonthlyMinor = Math.floor(Math.min(cap * 3, i.avgMonthlyIncomeMinor * 0.5));
+    maxOwedMinor = Math.max(i.currentOwedMinor, Math.floor(Math.min(i.avgMonthlyIncomeMinor * 3, i.currentOwedMinor + cap * 12)));
+    why = `You usually earn ${money(i.avgMonthlyIncomeMinor)} and spend ${money(i.avgMonthlyExpenseMinor)} a month${i.estimatedMonthlyRepaymentBurdenMinor ? `, with about ${money(i.estimatedMonthlyRepaymentBurdenMinor)} a month already going to repay what you owe` : ''}. That leaves about ${money(cap)} a month to repay new borrowing, so up to ${money(maxBorrowMonthlyMinor)} may be borrowed this month and no more than ${money(maxOwedMinor)} owed at any time.`;
+  }
+  maxBorrowMonthlyMinor = Math.max(0, Math.min(maxBorrowMonthlyMinor, maxOwedMinor));
+  return { maxOwedMinor, maxBorrowMonthlyMinor, rationale: why };
+}
+
+// What an AI answer may be: strictly between half the formula's figure and the formula's figure (and never below what you already owe).
+export function loanLimitBounds(det, i) {
+  return { owed: [Math.min(det.maxOwedMinor, Math.max(Math.floor(det.maxOwedMinor * 0.5), i.currentOwedMinor)), det.maxOwedMinor], borrow: [Math.floor(det.maxBorrowMonthlyMinor * 0.5), det.maxBorrowMonthlyMinor] };
+}
+const whole = (x) => { const n = typeof x === 'string' && /^\d{1,15}$/.test(x.trim()) ? Number(x.trim()) : x; return typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= MAX_MINOR ? Math.floor(n) : null; };
+// Parses the model's reply (untrusted text) into a limit, or returns { ok: false, reason }.
+export function clampAiLimit(text, det, i) {
+  const a = String(text ?? '').indexOf('{'), b = String(text ?? '').lastIndexOf('}');
+  let o; try { if (a < 0 || b < a) throw new Error(); o = JSON.parse(String(text).slice(a, b + 1)); } catch { return { ok: false, reason: 'not_json' }; }
+  const owed = whole(o?.maxOwedMinor), borrow = whole(o?.maxBorrowMonthlyMinor);
+  if (owed === null || borrow === null) return { ok: false, reason: 'bad_numbers' };
+  const bd = loanLimitBounds(det, i), clampTo = (x, [lo, hi]) => Math.min(hi, Math.max(lo, x));
+  const maxOwedMinor = clampTo(owed, bd.owed), maxBorrowMonthlyMinor = Math.min(clampTo(borrow, bd.borrow), maxOwedMinor);
+  const note = typeof o.rationale === 'string' ? o.rationale.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 400) : '';
+  return { ok: true, maxOwedMinor, maxBorrowMonthlyMinor, rationale: note.length >= 12 ? note : det.rationale, clamped: maxOwedMinor !== owed || maxBorrowMonthlyMinor !== borrow };
 }

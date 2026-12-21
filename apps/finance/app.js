@@ -41,7 +41,7 @@ export const goto = (hash) => { if (location.hash === hash) route(); else locati
 
 async function lock() { try { await api('POST', '/lock'); } catch { /* already locked */ } showLock('unlock'); }
 function showLock(mode, notice = '') {
-  clearCache(); state.unlocked = false; S.accounts = []; S.cats = []; S.settings = null; // drop everything held in memory
+  clearCache(); state.unlocked = false; S.accounts = []; S.cats = []; S.settings = null; S.setAsides = []; S.setAsidesAll = []; // drop everything held in memory
   root.replaceChildren(); document.title = 'Orbit — by Universe';
   lockScreen(root, { mode, notice, onUnlocked: start, onSignOut: async () => { try { await rootApi('POST', '/api/auth/logout'); } catch { /* ignore */ } state.me = null; boot(); } });
 }
@@ -49,11 +49,12 @@ function showLock(mode, notice = '') {
 async function route() {
   if (!state.unlocked) return;
   const [path, ...rest] = (location.hash || '#/').replace(/^#\/?/, '').split('/'), page = path || 'home';
-  const key = ({ '': 'home', home: 'home', activity: 'activity', plan: 'plan', more: 'more', accounts: 'accounts', categories: 'categories', reports: 'reports', settings: 'settings', add: 'activity' })[page] || 'home';
+  const key = ({ '': 'home', home: 'home', activity: 'activity', plan: 'plan', more: 'more', accounts: 'accounts', categories: 'categories', reports: 'reports', settings: 'settings', add: 'activity', review: 'home' })[page] || 'home';
   try {
     const mod = await load[key]();
     try { sessionStorage.removeItem('orbit:reloaded'); } catch { /* ignore */ }
     if (page === 'add') { history.replaceState(null, '', '#/activity'); await mod.render({ frame, goto, state, rest: [], openAdd: true }); return; }
+    if (page === 'review') { history.replaceState(null, '', '#/'); await mod.render({ frame, goto, state, rest: [], page: 'home', openReview: true }); return; } // from the phone's alert popup: the PIN came first, now open the alerts
     await mod.render({ frame, goto, state, rest, page });
   } catch (e) {
     if (e.status === 423) return;
@@ -95,6 +96,7 @@ async function start() {
   try { await loadBase(); } catch (e) { if (e.status === 423) return showLock('unlock'); throw e; }
   setCurrencies([...(S.meta.currencies || [])]); state.unlocked = true; armIdle();
   if (!location.hash) location.hash = '#/'; else route();
+  api('POST', '/pulsar-sync/auto', {}).catch(() => {}); // right after the PIN: refreshes the Pulsar library if (and only if) you turned that on
 }
 async function boot(note = '') {
   try { const me = await rootApi('GET', '/api/auth/me'); state.me = me; } catch (e) {

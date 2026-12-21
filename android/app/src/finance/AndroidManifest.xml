@@ -3,6 +3,12 @@
      (Android Settings > Notifications > Notification access). The other Universe apps do not declare this. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- Orbit's alert popup. SYSTEM_ALERT_WINDOW ("Display over other apps") is only ever used to show Orbit's own small popup when a bank alert
+         arrives, and Android asks you for it separately: nothing is drawn until you allow it. RECEIVE_BOOT_COMPLETED puts a waiting "remind me later"
+         back on the clock after a restart. Declared here, not in src/main, so the other Universe apps never get either permission. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
     <!-- Lets Orbit see the names of the apps that have a launcher icon, so alerts can be matched to "OPay" or "PalmPay" by name. -->
     <queries>
         <intent>
@@ -21,5 +27,16 @@
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
+
+        <!-- Hosts the popup window while it is on screen. Not reachable from other apps. -->
+        <service android:name=".OverlayService" android:exported="false" />
+
+        <!-- Wakes the popup after its delay or a snooze (an AlarmManager alarm from this app), and re-arms after a reboot or an app update. -->
+        <receiver android:name=".OverlayReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

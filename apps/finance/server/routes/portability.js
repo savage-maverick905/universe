@@ -10,7 +10,9 @@ import { parseCsv, toCsv } from '../csv.js';
 import { matchName } from '../names.js';
 
 const COLS = ['date', 'type', 'amount', 'currency', 'account', 'to_account', 'to_amount', 'fee', 'category', 'description', 'counterparty', 'tags', 'notes', 'status', 'id'];
-const BACKUP_COLLECTIONS = { accounts: 'finance_accounts', categories: 'finance_categories', transactions: 'finance_transactions', budgets: 'finance_budgets', debts: 'finance_debts', goals: 'finance_goals', recurring: 'finance_recurring', networth: 'finance_networth' };
+const BACKUP_COLLECTIONS = { accounts: 'finance_accounts', categories: 'finance_categories', transactions: 'finance_transactions', budgets: 'finance_budgets', debts: 'finance_debts', goals: 'finance_goals', recurring: 'finance_recurring', networth: 'finance_networth', setAsides: 'finance_set_asides', loanLimits: 'finance_loan_limits' };
+// BACKUP_COLLECTIONS key -> key in store.col. One table for both export and restore, so a new collection cannot be added to one and forgotten in the other.
+const COL_KEY = { accounts: 'accounts', categories: 'cats', transactions: 'txns', budgets: 'budgets', debts: 'debts', goals: 'goals', recurring: 'recurring', networth: 'items', setAsides: 'setAsides', loanLimits: 'loanLimits' };
 
 export function portabilityRoutes({ router, s, store, txn, guard, P }) {
   const { col, all, storage, audit } = store;
@@ -27,7 +29,7 @@ export function portabilityRoutes({ router, s, store, txn, guard, P }) {
 
   router.add('GET', `${P}/export/backup`, use(async ({ user, ip }) => {
     const out = { format: 'orbit-backup', schemaVersion: 1, exportedAt: new Date().toISOString(), settings: strip(await col.settings.get(user.id)), collections: {} };
-    for (const [k, name] of Object.entries(BACKUP_COLLECTIONS)) out.collections[k] = (await all(col[{ accounts: 'accounts', categories: 'cats', transactions: 'txns', budgets: 'budgets', debts: 'debts', goals: 'goals', recurring: 'recurring', networth: 'items' }[k]], user.id)).map(strip);
+    for (const k of Object.keys(BACKUP_COLLECTIONS)) out.collections[k] = (await all(col[COL_KEY[k]], user.id)).map(strip);
     await s.audit.record({ actorId: user.id, action: 'finance.export_backup', ip });
     return out;
   }));
@@ -37,8 +39,7 @@ export function portabilityRoutes({ router, s, store, txn, guard, P }) {
     const b = allowKeys(v.object(body), ['backup', 'confirm', 'dryRun']), bk = v.object(b.backup, 'backup');
     if (bk.format !== 'orbit-backup' || bk.schemaVersion !== 1 || typeof bk.collections !== 'object') throw badRequest('This is not an Orbit backup file', 'bad_backup');
     const plan = {}, docs = [];
-    const MAP = { accounts: 'accounts', categories: 'cats', transactions: 'txns', budgets: 'budgets', debts: 'debts', goals: 'goals', recurring: 'recurring', networth: 'items' };
-    for (const [k, key] of Object.entries(MAP)) {
+    for (const [k, key] of Object.entries(COL_KEY)) { // an older backup has no setAsides / loanLimits: that is just an empty list
       const list = bk.collections[k] ?? []; if (!Array.isArray(list) || list.length > 50000) throw badRequest(`${k} is not a valid list`, 'bad_backup');
       let add = 0, skip = 0;
       for (const d of list) {

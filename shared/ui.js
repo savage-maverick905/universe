@@ -40,7 +40,7 @@ export async function api(method, path, body, signal) {
   const json = await res.json().catch(() => null);
   if (!res.ok) {
     if (res.status === 401 && json?.error?.code === 'unauthenticated') forgetMe();
-    throw Object.assign(new Error(json?.error?.message || res.statusText || 'Request failed'), { status: res.status, code: json?.error?.code });
+    throw Object.assign(new Error(json?.error?.message || res.statusText || 'Request failed'), { status: res.status, code: json?.error?.code, details: json?.error?.details });
   }
   if (path === '/api/auth/me' || path === '/api/auth/login' || path === '/api/auth/register') rememberMe(json);
   else if (path === '/api/auth/logout') forgetMe();

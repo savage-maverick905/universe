@@ -1,42 +1,86 @@
-/* Hie design system (dark mode). Shared by the dashboard and every app.
+/* Universe design system, "Obsidian" (dark mode). Shared by the dashboard and every app.
    Tokens first, then base elements, then components used on more than one screen.
    App-specific layout lives in each app's own styles.css. */
 
 :root {
-  /* Brand */
+  color-scheme: dark;
+
+  /* Brand: the signature Universe orange */
   --orange: #FF6B1A;
   --orange-hover: #FF8240;
   --orange-press: #E05A0C;
   --orange-soft: rgba(255,107,26, .14);
+  --orange-glow: rgba(255,107,26, .38);
   --orange-light: #FFB88A;
-  /* NOTE: --blue is a legacy name. It now holds the secondary orange accent (links, progress, focus). */
+  /* NOTE: --blue is a legacy name kept so every stylesheet keeps working. It holds the secondary orange accent (links, progress, focus). */
   --blue: #FF8A3D;
   --blue-soft: rgba(255,138,61, .14);
 
-  /* Surfaces, darkest to lightest */
-  --bg: #000000;
-  --bg2: #0a0a0a;
-  --card: #121212;
-  --raise: #1b1b1b;
-  --hover: #262626;
+  /* Surfaces, deepest to highest: an obsidian canvas with layered panels */
+  --bg: #0A0A0C;
+  --bg2: #101013;
+  --card: #151518;
+  --raise: #1D1D22;
+  --hover: #27272D;
 
-  /* Text */
-  --text: #F2F2F2;
-  --dim: #A6A6A6;
-  --mute: #707070;
+  /* Text. Every pair below meets WCAG AA (4.5:1) on every surface above; tests/design-system.test.js checks it. */
+  --text: #F5F5F6;
+  --dim: #A6A6B0;
+  --mute: #8C8C97;
 
-  /* Borders and status */
-  --line: #1f1f1f;
-  --line-strong: #2e2e2e;
+  /* Borders: a visible line, a stronger line, and the soft hairline + inner highlight that give panels their edge */
+  --line: #222228;
+  --line-strong: #32323B;
+  --hairline: rgba(255,255,255, .07);
+  --inner-hl: rgba(255,255,255, .055);
+
+  /* Status, as meaning rather than colour: success / warning / danger / info, each with readable text and a soft fill */
+  --success: #34D399;
+  --success-text: #6EE7B7;
+  --success-soft: rgba(52,211,153, .14);
+  --warning: #FBBF24;
+  --warning-text: #FCD34D;
+  --warning-soft: rgba(251,191,36, .14);
   --bad: #E5484D;
-  --bad-text: #FF8589;
+  --danger: var(--bad);
+  --bad-solid: #C9333A; /* solid danger fills (buttons): white text on it passes AA */
+  --bad-text: #FF8B8F;
+  --danger-text: var(--bad-text);
   --bad-soft: rgba(229, 72, 77, .14);
+  --danger-soft: var(--bad-soft);
+  --info: #60A5FA;
+  --info-text: #93C5FD;
+  --info-soft: rgba(96,165,250, .14);
 
-  --r: 14px;
-  --r-sm: 10px;
+  /* Shape, type scale and rhythm */
+  --r: 16px;
+  --r-sm: 11px;
+  --r-lg: 22px;
+  --radius: var(--r); /* older name used by a few rules */
+  --fs-xs: .75rem;
+  --fs-sm: .8125rem;
+  --fs-md: .9375rem;
+  --fs-lg: 1.125rem;
+  --fs-xl: 1.5rem;
+  --fs-hero: clamp(2rem, 8vw, 2.875rem);
   --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable", "Segoe UI", Roboto, "Helvetica Neue", system-ui, sans-serif;
+  --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI Variable Display", "Segoe UI", Roboto, "Helvetica Neue", system-ui, sans-serif;
+
+  /* Elevation, focus and motion */
+  --shadow-1: 0 1px 0 var(--inner-hl) inset, 0 6px 18px rgba(0, 0, 0, .28);
+  --shadow-2: 0 1px 0 var(--inner-hl) inset, 0 14px 34px rgba(0, 0, 0, .42);
+  --shadow-pop: 0 18px 60px rgba(0, 0, 0, .6);
+  --ring: 0 0 0 2px var(--bg), 0 0 0 4px var(--orange);
+  --ease: cubic-bezier(.2, .8, .2, 1);
+  --dur: .18s;
+
+  /* Ergonomics: nothing you tap is smaller than this on a phone */
+  --touch: 44px;
   --toast-bottom: 1rem;
+  --safe-t: env(safe-area-inset-top, 0px);
   --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-l: env(safe-area-inset-left, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -644,3 +688,154 @@ dialog {
 }
 .uni-opt { gap: .6rem; }
 .uni-opt.on { background: color-mix(in srgb, var(--orange) 10%, transparent); }
+
+
+/* =====================================================================================================================
+   Design System v2, "Obsidian". The last layer, so it wins over the older rules above without rewriting them.
+   Order: base and type, numbers, surfaces, buttons, inputs and switches, chips and segmented controls, progress and headroom bars,
+   navigation, sheets, toasts and empty states, then accessibility (focus, touch size, reduced motion).
+   No external fonts, images or scripts: everything here works offline.
+   ===================================================================================================================== */
+
+html { background: var(--bg); }
+body { background: radial-gradient(1100px 520px at 50% -14%, rgba(255,107,26, .085), transparent 62%) fixed, radial-gradient(800px 420px at 105% 8%, rgba(255,138,61, .05), transparent 60%) fixed, var(--bg); }
+body::before { background: none; } /* the glow now lives on body, so it never reflows with the page */
+
+/* Type: tighter display headings, a calmer scale */
+h1 { font-family: var(--font-display); font-size: var(--fs-xl); font-weight: 700; letter-spacing: -.028em; line-height: 1.15; }
+h2 { font-family: var(--font-display); font-size: var(--fs-lg); font-weight: 650; letter-spacing: -.02em; }
+h3 { font-size: var(--fs-md); font-weight: 600; letter-spacing: -.012em; }
+.sub, .fine, small { line-height: 1.45; }
+.fine { font-size: var(--fs-xs); color: var(--mute); }
+a { text-underline-offset: .18em; }
+
+/* Numbers line up: financial figures, stats, badges, timers, counters */
+.big, .amt, .stat, .stat2, .stat2 b, .line b, .brow b, .bal, .badge, .chip, .chips span, .prog, .meter, .timer, .count, .sa-left, .hr-row b,
+time, [data-num], .tbl td, .legend { font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1, "lnum" 1; }
+.big { font-family: var(--font-display); font-weight: 700; letter-spacing: -.035em; line-height: 1.05; }
+
+/* Surfaces: layered panels with a hairline edge and a faint inner highlight */
+.card, .panel, details {
+  background: linear-gradient(180deg, rgba(255,255,255, .035), rgba(255,255,255, 0) 46%), var(--card);
+  border: 1px solid var(--hairline); border-radius: var(--r); box-shadow: var(--shadow-1);
+}
+.card, .panel { padding: 1.1rem; }
+@media (hover: hover) { a.card:hover { border-color: rgba(255,138,61, .28); box-shadow: var(--shadow-2); } }
+details { background: var(--bg2); box-shadow: none; }
+.card h3 + .sub, .card h3 + p { margin-top: .15rem; }
+
+/* Buttons: primary, secondary (.ghost), quiet (.quiet) and danger. All tactile, all at least 44px high on phones. */
+.btn { min-height: var(--touch); border-radius: 13px; font-weight: 600; letter-spacing: .002em; transition: background-color var(--dur), border-color var(--dur), box-shadow var(--dur), transform .1s var(--ease), color var(--dur); }
+.btn:not(.ghost):not(.danger):not(.quiet) { color: #120700; background: linear-gradient(180deg, var(--orange-hover), var(--orange)); box-shadow: 0 1px 0 rgba(255,255,255,.3) inset, 0 8px 22px -10px var(--orange-glow); }
+.btn:not(.ghost):not(.danger):not(.quiet):hover { box-shadow: 0 1px 0 rgba(255,255,255,.3) inset, 0 12px 26px -10px var(--orange-glow); }
+.btn.ghost { color: var(--text); background: rgba(255,255,255, .045); border: 1px solid var(--line-strong); box-shadow: 0 1px 0 var(--inner-hl) inset; }
+.btn.ghost:hover { background: rgba(255,255,255, .075); border-color: rgba(255,138,61, .45); }
+.btn.quiet { color: var(--dim); background: transparent; border: 1px solid transparent; }
+.btn.quiet:hover { color: var(--text); background: rgba(255,255,255, .05); }
+.btn.danger { color: #fff; background: linear-gradient(180deg, #D63B41, var(--bad-solid)); box-shadow: 0 8px 22px -12px rgba(229,72,77,.7); }
+.btn.ghost.danger { color: var(--bad-text); background: transparent; border-color: rgba(229,72,77, .45); box-shadow: none; }
+.btn.small { min-height: 2.25rem; border-radius: 11px; }
+@media (max-width: 640px) { .btn.small { min-height: var(--touch); } }
+.btn:active:not(:disabled) { transform: scale(.975); }
+.btn:disabled { opacity: .42; box-shadow: none; }
+
+/* Inputs, selects, textareas */
+input[type=text], input[type=number], input[type=password], input[type=email], input[type=search], input[type=date], input[type=time], input[type=tel], input[type=url], textarea, select {
+  min-height: var(--touch); padding: .6rem .85rem; color: var(--text); background: var(--bg2); border: 1px solid var(--line-strong); border-radius: 12px;
+  transition: border-color var(--dur), box-shadow var(--dur), background-color var(--dur);
+}
+textarea { min-height: 5.5rem; }
+input::placeholder, textarea::placeholder { color: var(--mute); }
+input:focus, textarea:focus, select:focus { outline: none; border-color: var(--orange); box-shadow: 0 0 0 3px var(--orange-soft); }
+input[disabled], textarea[disabled], select[disabled] { opacity: .55; }
+.field > .lbl { font-weight: 550; color: var(--dim); }
+.field .hint { display: block; margin-top: .3rem; font-size: var(--fs-xs); color: var(--mute); }
+
+/* Switches: <input type="checkbox" role="switch"> becomes a real toggle */
+input[type=checkbox][role=switch] {
+  appearance: none; -webkit-appearance: none; flex: none; position: relative; width: 2.75rem; height: 1.625rem; margin: 0; cursor: pointer;
+  background: var(--raise); border: 1px solid var(--line-strong); border-radius: 999px; transition: background-color var(--dur), border-color var(--dur);
+}
+input[type=checkbox][role=switch]::after { content: ""; position: absolute; top: 2px; left: 2px; width: calc(1.625rem - 6px); height: calc(1.625rem - 6px); border-radius: 50%; background: var(--dim); box-shadow: 0 1px 3px rgba(0,0,0,.5); transition: transform .22s var(--ease), background-color var(--dur); }
+input[type=checkbox][role=switch]:checked { background: var(--orange); border-color: var(--orange); }
+input[type=checkbox][role=switch]:checked::after { transform: translateX(1.125rem); background: #fff; }
+input[type=checkbox][role=switch]:disabled { opacity: .5; cursor: not-allowed; }
+.toggle-row { gap: .8rem; min-height: var(--touch); padding: .35rem 0; }
+.toggle-row > span { flex: 1; min-width: 0; }
+.toggle-row small { display: block; font-weight: 400; color: var(--mute); font-size: var(--fs-xs); }
+
+/* Chips, pills and segmented controls */
+.hero .chips > span, .card .chips > span:not(.chip), .panel .chips > span:not(.chip), .chip-btn, .pill {
+  display: inline-flex; align-items: center; gap: .3rem; padding: .22rem .7rem; font-size: var(--fs-xs); font-weight: 550; color: var(--dim);
+  background: rgba(255,255,255, .05); border: 1px solid var(--hairline); border-radius: 999px;
+}
+.chip-strong, .chips > .chip-strong { color: var(--orange-light); background: var(--orange-soft); border-color: rgba(255,138,61, .35); }
+.chip-btn { cursor: pointer; min-height: 2.25rem; padding: .3rem .9rem; font-family: inherit; }
+.chip-btn.on { color: #120700; background: var(--orange); border-color: var(--orange); }
+.seg2, .seg5 { display: inline-flex; padding: 3px; gap: 2px; background: var(--bg2); border: 1px solid var(--line-strong); border-radius: 13px; }
+.seg2 button, .seg5 button { min-height: 2.25rem; padding: .3rem .9rem; font: 600 var(--fs-sm)/1 var(--font); color: var(--dim); background: transparent; border: 0; border-radius: 10px; cursor: pointer; transition: background-color var(--dur), color var(--dur); }
+.seg2 button.on, .seg5 button.on, .seg5 button[aria-pressed=true], .seg2 button[aria-checked=true] { color: var(--text); background: var(--raise); box-shadow: 0 1px 0 var(--inner-hl) inset, 0 1px 6px rgba(0,0,0,.4); }
+.badge { border-radius: 999px; font-weight: 600; }
+.badge.warn { color: var(--warning-text); background: var(--warning-soft); }
+.badge.bad { color: var(--danger-text); background: var(--danger-soft); }
+.badge.good { color: var(--success-text); background: var(--success-soft); }
+.badge.info { color: var(--info-text); background: var(--info-soft); }
+
+/* Progress, meters and headroom bars. Tracks are quiet; fills carry the meaning. */
+.prog, .meter { position: relative; height: .5rem; overflow: hidden; background: var(--raise); border-radius: 999px; box-shadow: 0 1px 2px rgba(0,0,0,.4) inset; }
+.prog > i, .meter > i { display: block; height: 100%; min-width: 2px; border-radius: inherit; background: linear-gradient(90deg, var(--orange), #FFB36B); transition: width .5s var(--ease); }
+.prog.good > i, .prog.ok.is-good > i { background: linear-gradient(90deg, #10B981, var(--success)); }
+.prog.warning > i, .prog.warn > i { background: linear-gradient(90deg, #F59E0B, var(--warning)); }
+.prog.over > i, .prog.bad > i, .prog.exceeded > i { background: linear-gradient(90deg, #DC2626, var(--bad)); }
+.headroom { display: grid; gap: .9rem; margin: .9rem 0 .4rem; }
+.hr-row { display: grid; gap: .35rem; }
+.hr-row .line { display: flex; align-items: baseline; justify-content: space-between; gap: .75rem; font-size: var(--fs-sm); }
+.hr-row .line b { font-size: var(--fs-md); }
+
+/* Navigation: glass bottom bar on phones (safe-area aware), a crisp sidebar on desktop */
+.side { padding-left: max(1rem, var(--safe-l)); padding-right: max(1rem, var(--safe-r)); }
+.side nav { background: rgba(16,16,19, .8); backdrop-filter: saturate(170%) blur(20px); -webkit-backdrop-filter: saturate(170%) blur(20px);
+  border-top: 1px solid var(--hairline); box-shadow: 0 -12px 34px rgba(0,0,0,.4); padding: .3rem max(.5rem, var(--safe-l)) calc(.3rem + var(--safe-b)) max(.5rem, var(--safe-r)); }
+.side nav a { min-height: var(--touch); transition: color var(--dur), background-color var(--dur), transform .1s var(--ease); }
+.side nav a:active { transform: scale(.94); }
+.side nav a[aria-current=page] { color: var(--text); }
+.side nav a[aria-current=page]::before { top: -.3rem; height: 3px; left: 30%; right: 30%; border-radius: 0 0 4px 4px; background: var(--orange); box-shadow: 0 2px 14px var(--orange-glow); }
+.side nav a[aria-current=page] .icon { color: var(--orange); filter: drop-shadow(0 0 8px var(--orange-glow)); }
+@media (min-width: 901px) {
+  .side { background: rgba(14,14,17, .86); border-right: 1px solid var(--hairline); }
+  .side nav { background: none; box-shadow: none; border: 0; backdrop-filter: none; -webkit-backdrop-filter: none; padding: 0; }
+  .side nav a { min-height: 2.5rem; border-radius: 11px; }
+  .side nav a[aria-current=page] { background: linear-gradient(90deg, var(--orange-soft), rgba(255,107,26, .04)); box-shadow: inset 2px 0 0 var(--orange); }
+}
+
+/* Sheets: drag handle, soft spring open, quick close */
+dialog { border: 1px solid var(--hairline); border-bottom: 0; border-radius: var(--r-lg) var(--r-lg) 0 0; background: linear-gradient(180deg, rgba(255,255,255,.04), transparent 120px), var(--card); box-shadow: var(--shadow-pop); animation: sheet-in .34s var(--ease); }
+dialog::backdrop { background: rgba(5,5,7, .72); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); animation: fadein .2s ease-out; }
+dialog.closing { animation: sheet-out .17s ease-in forwards; }
+dialog .sheet { padding: .6rem 1.1rem 0; padding-left: max(1.1rem, var(--safe-l)); padding-right: max(1.1rem, var(--safe-r)); }
+dialog .sheet::before { content: ""; display: block; width: 2.5rem; height: 4px; margin: 0 auto .85rem; border-radius: 999px; background: var(--line-strong); }
+dialog .actions { background: linear-gradient(180deg, transparent, var(--card) 28%); border-top: 1px solid var(--hairline); margin-left: -1.1rem; margin-right: -1.1rem; padding-left: 1.1rem; padding-right: 1.1rem; }
+@media (min-width: 641px) { dialog { border-bottom: 1px solid var(--hairline); border-radius: var(--r-lg); max-width: 34rem; margin: auto; box-shadow: var(--shadow-pop); animation: pop-in .26s var(--ease); } dialog .sheet::before { display: none; } dialog.closing { animation: pop-out .16s ease-in forwards; } }
+@keyframes sheet-in { from { transform: translateY(26px); opacity: 0; } }
+@keyframes sheet-out { to { transform: translateY(18px); opacity: 0; } }
+@keyframes pop-in { from { transform: scale(.96); opacity: 0; } }
+@keyframes pop-out { to { transform: scale(.97); opacity: 0; } }
+
+/* Toasts and empty states */
+.toast { color: var(--text); background: rgba(29,29,34, .92); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border: 1px solid var(--line-strong); border-radius: 999px; padding: .65rem 1.15rem; box-shadow: var(--shadow-pop); bottom: calc(var(--toast-bottom) + var(--safe-b)); }
+.empty { border: 1px dashed var(--line-strong); border-radius: var(--r); background: rgba(255,255,255, .015); }
+.empty h3 { color: var(--text); margin-bottom: .3rem; }
+
+/* Accessibility: visible focus everywhere, touch targets, reduced motion */
+:focus { outline: none; }
+:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; border-radius: 8px; }
+.btn:focus-visible, .chip-btn:focus-visible, .seg2 button:focus-visible, .seg5 button:focus-visible, input[type=checkbox][role=switch]:focus-visible { outline: 0; box-shadow: var(--ring); }
+input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 0; }
+@media (pointer: coarse) {
+  a.acc, .txn, .iconbtn, summary, .uni-opt, .uni-chip, .bulk-link, .tabs a { min-height: var(--touch); }
+  .iconbtn, .btn.icon { min-width: var(--touch); }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; scroll-behavior: auto !important; }
+  .prog > i, .meter > i { transition: none; }
+}

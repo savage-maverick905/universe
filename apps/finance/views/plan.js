@@ -13,6 +13,41 @@ function form(title, fields, onSubmit, { submit = 'Save', extra = [] } = {}) {
   return d;
 }
 const inp = (props) => h('input', { type: 'text', ...props });
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Monthly loan limit. The server calculates the two caps (an AI model only chooses inside a band the maths allows, or the standard formula
+// is used) and tracks the headroom live. This only shows it. ll: what GET /loan-limit returns, or null if it could not be loaded.
+// ---------------------------------------------------------------------------------------------------------------------
+const BAR = { ok: 'ok', warning: 'warning', exceeded: 'over' };
+const STATE_TEXT = { ok: 'Within your limit', warning: 'Getting close', exceeded: 'Limit reached' };
+export function loanLimitCard(ll, { compact = false, again = () => {} } = {}) {
+  if (!ll) return null;
+  const { limit, status, settings } = ll;
+  if (!limit) {
+    if (compact) return h('a', { class: 'card loan-card', href: '#/plan/debts' }, h('div', { class: 'line' }, h('h3', {}, 'Monthly loan limit'), h('span', { class: 'badge off' }, 'Not set')), h('p', { class: 'fine' }, 'Set a limit for how much you can borrow this month. Orbit works it out from your income and spending.'));
+    const go = h('button', { class: 'btn small', type: 'button', onclick: async () => { go.disabled = true; try { const r = await api('POST', '/loan-limit/calculate', {}); toast(r.limit.source === 'ai' ? 'Limit set with AI' : 'Limit set'); again(); } catch (x) { toast(x.message); go.disabled = false; } } }, icon('sparkle', 16), 'Set this month\'s limit');
+    return h('div', { class: 'card loan-card' }, h('div', { class: 'line' }, h('h3', {}, 'Monthly loan limit'), h('span', { class: 'badge off' }, 'Not set')), h('p', { class: 'muted' }, 'Not enforced until you set it. Orbit works out a fixed limit for this month from your recorded income, spending, balances and what you already owe. It stays the same all month.'), go);
+  }
+  const c = limit.currency, bars = h('div', { class: 'headroom' },
+    h('div', { class: 'hr-row' }, h('div', { class: 'line' }, h('span', {}, 'Can still borrow this month'), h('b', { class: status.monthlyState === 'exceeded' ? 'neg' : '' }, money(status.remainingMonthlyBorrowHeadroomMinor, c))), progress(status.monthlyUtilizationPercent, BAR[status.monthlyState]),
+      h('small', { class: 'muted' }, `${money(status.borrowedThisMonthMinor, c)} of ${money(limit.maxBorrowMonthlyMinor, c)} borrowed`)),
+    h('div', { class: 'hr-row' }, h('div', { class: 'line' }, h('span', {}, 'Room left in total owed'), h('b', { class: status.owedState === 'exceeded' ? 'neg' : '' }, money(status.remainingOwedHeadroomMinor, c))), progress(status.owedUtilizationPercent, BAR[status.owedState]),
+      h('small', { class: 'muted' }, `${money(status.currentOwedMinor, c)} owed of ${money(limit.maxOwedMinor, c)} allowed`)));
+  const head = h('div', { class: 'line' }, h('h3', {}, 'Monthly loan limit'), h('span', { class: `badge ${status.state === 'exceeded' ? 'bad' : status.state === 'warning' ? 'warn' : ''}` }, STATE_TEXT[status.state]));
+  if (compact) return h('a', { class: 'card loan-card', href: '#/plan/debts' }, head, bars);
+  const mode = select([{ value: 'block', label: 'Block loans past the limit' }, { value: 'warn', label: 'Warn me, but allow it' }], settings.guardrailMode, { 'aria-label': 'When a loan would go past the limit', 'data-sheet': '' });
+  const over = h('input', { type: 'checkbox', role: 'switch', checked: settings.allowOverride ? '' : null, 'aria-label': 'Allow borrow anyway' });
+  const save = async (patch) => { try { await api('PATCH', '/loan-limit', patch); toast('Saved'); again(); } catch (x) { toast(x.message); again(); } };
+  mode.addEventListener('change', () => save({ guardrailMode: mode.value })); over.addEventListener('change', () => save({ allowOverride: over.checked }));
+  const redo = () => confirmSheet({ title: 'Recalculate this month\'s limit?', message: 'The limit is fixed for the month so it cannot be nudged by one big expense. Recalculating replaces it using your records as they are now.', confirmLabel: 'Recalculate',
+    onConfirm: async () => { const r = await api('POST', '/loan-limit/calculate', { recalculate: true }); toast(r.limit.source === 'ai' ? 'Recalculated with AI' : 'Recalculated'); again(); } });
+  return h('div', { class: 'card loan-card' }, head, bars,
+    h('div', { class: 'chips' }, h('span', { class: `src-badge ${limit.source}` }, limit.source === 'ai' ? 'AI-assisted' : 'Standard formula'), h('span', {}, limit.month), limit.aiNote === 'clamped' ? h('span', {}, 'AI answer kept within safe bounds') : null),
+    h('p', { class: 'rationale' }, limit.rationale), field('When a loan would go past it', mode), h('label', { class: 'toggle-row' }, over, h('span', {}, 'Let me choose "borrow anyway"')),
+    h('div', { class: 'row' }, h('button', { class: 'btn ghost small', type: 'button', onclick: redo }, 'Recalculate')),
+    h('p', { class: 'fine' }, 'Only recording new borrowed money is checked. Older loans you write down and money you lend are never blocked. Your figures are worked out on the server; an AI model, if one is used, only sees summary numbers.'));
+}
+
 export async function render({ frame, goto, rest }) {
   // Reopen on the tab you used last (a bill added under "Bills & plans" used to look missing because Plan always opened on Budgets).
   const saved = (() => { try { return localStorage.getItem('orbit.plan.tab'); } catch { return null; } })();
@@ -38,14 +73,32 @@ async function budgets(body, again) {
 }
 
 async function debts(body, again) {
-  const { debts: list, totals } = await api('GET', '/debts?all=true');
+  const [{ debts: list, totals }, ll] = await Promise.all([api('GET', '/debts?all=true'), api('GET', '/loan-limit').catch((e) => { if (e.offline) throw e; return null; })]);
   const add = (direction) => { const who = inp({ required: '', maxlength: 100, placeholder: 'Name or organisation' }), amt = inp({ inputmode: 'decimal', required: '' }), acc = select(accountOptions({ blank: 'No cash movement (older debt)' }), S.accounts[0]?.id || ''), due = h('input', { type: 'date' }), note = inp({ maxlength: 500 }), key = newKey();
-    form(direction === 'lent' ? 'I lent money' : 'I borrowed money', [h('p', { class: 'rule' }, direction === 'lent' ? 'The money leaves your account and is recorded as owed to you. It is not an expense, and when it is repaid that is not income.' : 'The money arrives in your account and is recorded as owed by you. It is not income, and repaying it is not an expense.'), field(direction === 'lent' ? 'Lent to' : 'Borrowed from', who), field('Amount', amt), field('Account', acc), field('Due date (optional)', due), field('Notes', note)],
-      async () => { await api('POST', '/debts', { direction, counterparty: who.value, amount: amt.value, accountId: acc.value || undefined, noCashMovement: !acc.value, dueDate: due.value || undefined, notes: note.value, idempotencyKey: key }); toast('Recorded'); again(); }); };
+    const verdict = h('div', { class: 'loan-check', role: 'status', 'aria-live': 'polite', hidden: '' }), override = h('input', { type: 'checkbox', role: 'switch' }), overrideRow = h('label', { class: 'toggle-row', hidden: '' }, override, h('span', {}, 'Borrow anyway, past my limit'));
+    let timer = null, dlg = null;
+    const refresh = () => { // asks the server what recording this would do, so the warning shows BEFORE you submit
+      clearTimeout(timer); verdict.hidden = true; overrideRow.hidden = true;
+      if (direction !== 'borrowed' || !acc.value || !amt.value.trim()) return;
+      timer = setTimeout(async () => {
+        try {
+          const r = await api('GET', `/loan-limit/check?amount=${encodeURIComponent(amt.value.trim())}&currency=${encodeURIComponent(S.accounts.find((a) => a.id === acc.value)?.currency || S.settings.currency)}`);
+          const go = dlg?.querySelector('button[type=submit]'); if (go) go.disabled = false;
+          if (!r.applies || r.decision === 'ok') return;
+          verdict.className = `loan-check ${r.decision}`; verdict.hidden = false;
+          if (r.decision === 'near_limit') verdict.textContent = `This would use ${Math.max(r.afterMonthlyPercent, r.afterOwedPercent)}% of your monthly loan limit.`;
+          else if (r.decision === 'warn') verdict.textContent = `${r.message} Your limit is set to warn only, so you can still record it.`;
+          else { verdict.textContent = `Blocked. ${r.message}`; if (r.overrideAllowed) overrideRow.hidden = false; else if (go) go.disabled = true; }
+        } catch { /* the server still checks when you save */ }
+      }, 300);
+    };
+    amt.addEventListener('input', refresh); acc.addEventListener('change', refresh); override.addEventListener('change', () => { const go = dlg?.querySelector('button[type=submit]'); if (go) go.disabled = !override.checked && !verdict.hidden && verdict.classList.contains('block'); });
+    dlg = form(direction === 'lent' ? 'I lent money' : 'I borrowed money', [h('p', { class: 'rule' }, direction === 'lent' ? 'The money leaves your account and is recorded as owed to you. It is not an expense, and when it is repaid that is not income.' : 'The money arrives in your account and is recorded as owed by you. It is not income, and repaying it is not an expense.'), field(direction === 'lent' ? 'Lent to' : 'Borrowed from', who), field('Amount', amt), field('Account', acc), direction === 'borrowed' ? verdict : null, direction === 'borrowed' ? overrideRow : null, field('Due date (optional)', due), field('Notes', note)],
+      async () => { const r = await api('POST', '/debts', { direction, counterparty: who.value, amount: amt.value, accountId: acc.value || undefined, noCashMovement: !acc.value, dueDate: due.value || undefined, notes: note.value, idempotencyKey: key, ...(direction === 'borrowed' && override.checked ? { overrideLimit: true } : {}) }); toast(r.limitWarning ? r.limitWarning.message : 'Recorded'); again(); }); };
   const repay = (d) => { const amt = inp({ inputmode: 'decimal', required: '', value: decimal(d.outstandingMinor, d.currency) }), acc = select(accountOptions({ currency: d.currency }), ''), key = newKey();
     form(d.direction === 'lent' ? `${d.counterparty} paid me` : `I paid ${d.counterparty}`, [h('p', { class: 'rule' }, 'Reduces the debt. Not counted as income or expense.'), field('Amount', amt), field('Account', acc)], async () => { await api('POST', `/debts/${d.id}/repayments`, { amount: amt.value, accountId: acc.value, idempotencyKey: key }); toast('Repayment recorded'); again(); }); };
   const open = async (d) => { const r = await api('GET', `/debts/${d.id}`); dialog(d.counterparty, h('p', {}, `${d.direction === 'lent' ? 'They owe you' : 'You owe them'} ${money(r.debt.outstandingMinor, d.currency)} of ${money(d.principalMinor, d.currency)}`), h('ul', { class: 'items' }, r.history.map((x) => h('li', {}, `${x.at} · ${x.kind.replace('_', ' ')} · ${money(x.amountMinor, d.currency)}`, x.note ? h('div', { class: 'sub' }, x.note) : null))), h('div', { class: 'actions row' }, closer('Close'), r.debt.status === 'open' ? h('button', { class: 'btn ghost', onclick: () => confirmSheet({ title: 'Write off?', message: 'Removes the remaining amount from the debt. No money moves, so it is not counted as income or expense.', danger: true, confirmLabel: 'Write off', onConfirm: async () => { await api('POST', `/debts/${d.id}/write-off`, { confirm: true }); again(); } }) }, 'Write off') : null)); };
-  body.replaceChildren(h('div', { class: 'row' }, h('button', { class: 'btn small', onclick: () => add('lent') }, 'I lent'), h('button', { class: 'btn small ghost', onclick: () => add('borrowed') }, 'I borrowed')),
+  body.replaceChildren(h('div', { class: 'row' }, h('button', { class: 'btn small', onclick: () => add('lent') }, 'I lent'), h('button', { class: 'btn small ghost', onclick: () => add('borrowed') }, 'I borrowed')), loanLimitCard(ll, { again }),
     Object.entries(totals).map(([c, t]) => h('div', { class: 'card' }, h('div', { class: 'line' }, h('span', {}, 'Owed to you'), h('b', { class: 'pos' }, money(t.owedToYouMinor, c))), h('div', { class: 'line' }, h('span', {}, 'You owe'), h('b', { class: 'neg' }, money(t.youOweMinor, c))))),
     list.length ? list.map((d) => h('div', { class: 'card' }, h('div', { class: 'line' }, h('h3', {}, d.counterparty), h('span', { class: `badge ${d.overdue ? 'bad' : d.status === 'open' ? 'warn' : 'off'}` }, d.overdue ? 'overdue' : d.status.replace('_', ' '))), h('p', { class: 'sub' }, `${d.direction === 'lent' ? 'Owes you' : 'You owe'} ${money(d.outstandingMinor, d.currency)} of ${money(d.principalMinor, d.currency)}${d.dueDate ? ` · due ${d.dueDate}` : ''}`), progress(((d.principalMinor - d.outstandingMinor) / d.principalMinor) * 100),
       h('div', { class: 'row' }, d.status === 'open' ? h('button', { class: 'btn small', onclick: () => repay(d) }, 'Record repayment') : null, h('button', { class: 'btn small ghost', onclick: () => open(d) }, 'History'), h('button', { class: 'btn small ghost', onclick: () => editDebt(d, again) }, icon('pencil'), 'Edit'), h('button', { class: 'btn small ghost danger', onclick: () => confirmSheet({ title: 'Delete this debt?', message: 'Only possible when nothing was repaid yet. Otherwise archive it by recording the repayments.', danger: true, confirmLabel: 'Delete', onConfirm: async () => { try { await api('DELETE', `/debts/${d.id}`, { confirm: true }); toast('Deleted'); again(); } catch (e) { toast(e.message); } } }) }, icon('trash'), 'Delete')))) : emptyState('No debts', 'Record money you lent or borrowed so repayments are tracked properly.'));

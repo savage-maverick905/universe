@@ -207,3 +207,32 @@ input[type=color] { height: 2.5rem; padding: .2rem; }
 .tt-links h3 { margin: .8rem 0 .3rem; font-size: .9rem; } .tt-lt { display: flex; align-items: center; gap: .5rem; padding: .3rem 0; font-size: .88rem; } .tt-lt .icon { width: 1rem; height: 1rem; color: var(--dim); } .tt-lt.done span { text-decoration: line-through; color: var(--dim); } .tt-lt small { margin-left: auto; color: var(--mute); }
 .tt-pick { max-height: 46vh; overflow: auto; margin: .6rem 0; } .tt-pick-row { display: flex; align-items: center; gap: .6rem; padding: .55rem .2rem; border-top: 1px solid var(--line); font-size: .9rem; } .tt-pick-row small { margin-left: auto; color: var(--mute); }
 @media (max-width: 640px) { .tt-time { width: 3.9rem; } .tt-week button { padding: .45rem 0; } }
+
+/* =====================================================================================================================
+   Nova on the Obsidian design system: crisp task rows, kanban and project cards, calendar and timetable grids.
+   ===================================================================================================================== */
+.task { min-height: 3.4rem; border-top: 1px solid var(--hairline); transition: background-color var(--dur); }
+@media (hover: hover) { .task:hover { background: rgba(255,255,255,.025); } }
+.task input[type=checkbox] { width: 1.35rem; height: 1.35rem; border-radius: 7px; accent-color: var(--orange); }
+.task.done .task-main b { color: var(--mute); }
+.task-main small { color: var(--mute); }
+.badge.prio.urgent { color: var(--danger-text); background: var(--danger-soft); }
+.badge.prio.high { color: var(--warning-text); background: var(--warning-soft); }
+.rec { color: var(--info-text); }
+.stat-card { border-radius: var(--r); border: 1px solid var(--hairline); background: linear-gradient(180deg, rgba(255,255,255,.04), transparent 60%), var(--card); box-shadow: var(--shadow-1); }
+.stat-card b { font-variant-numeric: tabular-nums; letter-spacing: -.03em; }
+.stat-card.bad b { color: var(--danger-text); }
+a.proj { border-radius: var(--r); border: 1px solid var(--hairline); background: linear-gradient(180deg, rgba(255,255,255,.04), transparent 55%), var(--card); box-shadow: var(--shadow-1); transition: transform .15s var(--ease), border-color var(--dur); }
+@media (hover: hover) { a.proj:hover { transform: translateY(-2px); border-color: rgba(255,138,61,.35); } }
+.progress { height: .45rem; border-radius: 999px; background: var(--raise); overflow: hidden; } .progress i { border-radius: inherit; background: linear-gradient(90deg, var(--orange), #FFB36B); }
+.board { gap: .8rem; }
+.col { border-radius: var(--r); background: var(--bg2); border: 1px solid var(--hairline); }
+.col.over { border-color: var(--orange); box-shadow: 0 0 0 3px var(--orange-soft); }
+.bcard { border-radius: 13px; border: 1px solid var(--hairline); background: var(--card); box-shadow: var(--shadow-1); }
+.bcard.done { opacity: .6; }
+.cal, .month { border-radius: var(--r); }
+.day { border-color: var(--hairline); transition: background-color var(--dur); }
+.day.today .dn { color: #120700; background: var(--orange); box-shadow: 0 4px 12px -4px var(--orange-glow); }
+.dow { color: var(--mute); font-size: var(--fs-xs); font-weight: 650; letter-spacing: .06em; text-transform: uppercase; }
+.event { border-top-color: var(--hairline); }
+.chip.late { color: var(--danger-text); background: var(--danger-soft); } .chip.done { color: var(--success-text); background: var(--success-soft); }
