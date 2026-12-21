@@ -92,3 +92,67 @@ export function accountForApp(appKey, accounts) {
   const a = WATCHED.find((x) => x.key === appKey); if (!a) return '';
   return (accounts || []).find((x) => !x.archived && a.match.test(x.name))?.id || '';
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Choices made on the phone's alert popup (Android overlay). The popup only records WHAT YOU SAID about an alert (never a balance, never a
+// save): { id, group, type, setAsideId?, ts }. Orbit applies them here, when you review, so the Finance PIN is never bypassed.
+//   group "regular"   type income | expense | transfer
+//   group "loan"      type borrowed | lent | repayment
+//   group "set_aside" type expense, with the Set Aside's id
+// ---------------------------------------------------------------------------------------------------------------------
+export const CHOICE_TYPES = Object.freeze({ regular: ['income', 'expense', 'transfer'], loan: ['borrowed', 'lent', 'repayment'], set_aside: ['expense'] });
+const ID = /^[A-Za-z0-9_-]{1,80}$/;
+export function cleanChoices(raw) {
+  const out = []; if (!Array.isArray(raw)) return out;
+  for (const c of raw) {
+    if (!c || typeof c !== 'object' || typeof c.id !== 'string' || !ID.test(c.id) || !CHOICE_TYPES[c.group]?.includes(c.type)) continue;
+    if (c.group === 'set_aside' && !(typeof c.setAsideId === 'string' && ID.test(c.setAsideId))) continue;
+    out.push({ id: c.id, group: c.group, type: c.type, ...(c.group === 'set_aside' ? { setAsideId: c.setAsideId } : {}), ts: Number.isFinite(c.ts) ? c.ts : 0 });
+  }
+  return out;
+}
+
+// d: draftsFrom() result. setAsides: [{ id, parentAccountId }] of the ones that still exist and are active (a choice for a Set Aside that is gone is ignored).
+// Returns { rows, checks, loans, ignored }. Loan choices move an alert out of rows/checks into loans: they are recorded as debts, not transactions.
+export function applyChoices(d, choices, setAsides = []) {
+  const latest = new Map();
+  for (const c of cleanChoices(choices)) { const p = latest.get(c.id); if (!p || c.ts >= p.ts) latest.set(c.id, c); }
+  const live = new Map((setAsides || []).map((x) => [x.id, x]));
+  const pick = (ids) => (ids || []).map((i) => latest.get(i)).filter(Boolean).sort((a, b) => b.ts - a.ts)[0] || null;
+  const rows = [], checks = [], loans = [];
+  const toLoan = (x, c, direction) => loans.push({ ids: x.ids, app: x.app, appLabel: x.appLabel, date: x.date, ts: x.ts, amount: x.amount, description: x.description || x.title || '', counterparty: x.counterparty || '', kind: c.type, direction, notes: `${x.appLabel} notification` });
+  for (const r of d.rows) {
+    const c = pick(r.ids);
+    if (!c) { rows.push(r); continue; }
+    if (c.group === 'loan') { toLoan(r, c, r.type === 'income' ? 'in' : 'out'); continue; }
+    if (r.type === 'transfer') { rows.push(r); continue; } // two alerts already made one move between your accounts: leave it
+    if (c.group === 'set_aside') { const sa = live.get(c.setAsideId); rows.push(sa ? { ...r, type: 'expense', setAsideId: sa.id, setAsideAccountId: sa.parentAccountId } : r); continue; }
+    if (c.type === 'transfer') { rows.push({ ...r, type: 'transfer', fromApp: r.type === 'expense' ? r.app : '', toApp: r.type === 'income' ? r.app : '', description: r.description || `${r.appLabel} move` }); continue; }
+    rows.push({ ...r, type: c.type });
+  }
+  for (const x of d.checks) {
+    const c = pick(x.ids);
+    if (!c || !x.amount) { checks.push(x); continue; } // no amount was read: it cannot become a row, so it stays for you to look at
+    if (c.group === 'loan') { toLoan(x, c, x.type === 'income' ? 'in' : 'out'); continue; }
+    const base = { ids: x.ids, app: x.app, appLabel: x.appLabel, ts: x.ts, date: x.date, amount: x.amount, description: `${x.appLabel}: ${x.title || 'alert'}`.slice(0, 120), counterparty: '', notes: `${x.appLabel} notification`, accountHint: null };
+    if (c.group === 'set_aside') { const sa = live.get(c.setAsideId); if (!sa) { checks.push(x); continue; } rows.push({ ...base, type: 'expense', setAsideId: sa.id, setAsideAccountId: sa.parentAccountId }); continue; }
+    rows.push(c.type === 'transfer' ? { ...base, type: 'transfer', fromApp: '', toApp: '' } : { ...base, type: c.type });
+  }
+  return { rows: rows.sort((a, b) => a.ts - b.ts), checks, loans, ignored: d.ignored };
+}
+
+// The limits the popup settings obey, in one place (Bridge.java / Overlay.java clamp to the same numbers).
+export const OVERLAY_LIMITS = Object.freeze({ secondsMax: 600, minutesMax: 180, snoozeMin: 1, snoozeMax: 720, snoozePresets: [5, 15, 30, 60] });
+export function cleanOverlayConfig(raw) {
+  const o = raw && typeof raw === 'object' ? raw : {}, errors = [], L = OVERLAY_LIMITS;
+  const unit = o.unit === 'm' || o.unit === 'minutes' ? 'm' : o.unit === 's' || o.unit === 'seconds' || o.unit == null ? 's' : null;
+  if (!unit) errors.push('Choose seconds or minutes for the delay.');
+  const delay = typeof o.delay === 'string' && /^\d{1,4}$/.test(o.delay.trim()) ? Number(o.delay) : o.delay;
+  if (!Number.isInteger(delay)) errors.push('The delay must be a whole number.');
+  else if (unit === 's' && (delay < 0 || delay > L.secondsMax)) errors.push(`The delay can be 0 to ${L.secondsMax} seconds. Use minutes for longer.`);
+  else if (unit === 'm' && (delay < 1 || delay > L.minutesMax)) errors.push(`The delay can be 1 to ${L.minutesMax} minutes.`);
+  const snooze = typeof o.snoozeMinutes === 'string' && /^\d{1,4}$/.test(o.snoozeMinutes.trim()) ? Number(o.snoozeMinutes) : o.snoozeMinutes;
+  if (!Number.isInteger(snooze) || snooze < L.snoozeMin || snooze > L.snoozeMax) errors.push(`Remind me later can be ${L.snoozeMin} to ${L.snoozeMax} minutes.`);
+  if (typeof o.enabled !== 'boolean') errors.push('Turn the popup on or off.');
+  return errors.length ? { ok: false, errors } : { ok: true, value: { enabled: o.enabled, delay, unit, snoozeMinutes: snooze } };
+}

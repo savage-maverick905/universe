@@ -33,6 +33,9 @@ final class Capture {
         return c.getApplicationContext().getSharedPreferences("orbit_capture", Context.MODE_PRIVATE);
     }
 
+    /** The same private preferences, for the alert popup's settings and queue (Overlay.java). */
+    static SharedPreferences prefs(Context c) { return p(c); }
+
     static boolean supported() { return "finance".equals(BuildConfig.APP_ID); }
 
     /** True when you switched on Notification access for this app in Android settings. */
@@ -86,23 +89,24 @@ final class Capture {
     }
 
     // ---- storing ----
-    static void add(Context c, String key, String pkg, String label, String title, String text, long ts) {
+    /** Returns the new alert's id, or null when it was not kept (no amount, already handled, or the same alert posted twice). */
+    static String add(Context c, String key, String pkg, String label, String title, String text, long ts) {
         if (title == null) title = "";
         if (text == null) text = "";
         String all = title + " " + text;
-        if (!MONEY.matcher(all).find() || !DIGIT.matcher(all).find()) return;
+        if (!MONEY.matcher(all).find() || !DIGIT.matcher(all).find()) return null;
         synchronized (LOCK) {
             try {
                 String id = sha(pkg + "|" + key + "|" + ts), twin = sha(pkg + "|" + title + "|" + text);
                 JSONArray gone = read(c, "gone");
-                for (int i = 0; i < gone.length(); i++) if (id.equals(gone.optString(i))) return; // you already dealt with this one
+                for (int i = 0; i < gone.length(); i++) if (id.equals(gone.optString(i))) return null; // you already dealt with this one
                 JSONArray old = read(c, "items"), next = new JSONArray();
                 long now = System.currentTimeMillis();
                 for (int i = 0; i < old.length(); i++) {
                     JSONObject o = old.optJSONObject(i);
                     if (o == null || now - o.optLong("ts") > KEEP_MS) continue;
-                    if (id.equals(o.optString("id"))) return;
-                    if (twin.equals(o.optString("twin")) && Math.abs(ts - o.optLong("ts")) < TWIN_MS) return; // the same alert posted again
+                    if (id.equals(o.optString("id"))) return null;
+                    if (twin.equals(o.optString("twin")) && Math.abs(ts - o.optLong("ts")) < TWIN_MS) return null; // the same alert posted again
                     next.put(o);
                 }
                 JSONObject it = new JSONObject();
@@ -111,9 +115,24 @@ final class Capture {
                 next.put(it);
                 while (next.length() > MAX) next.remove(0);
                 p(c).edit().putString("items", next.toString()).apply();
+                return id;
             } catch (Exception ignored) {
                 // never let a bad alert break the listener
+                return null;
             }
+        }
+    }
+
+    /** One waiting alert ({id, pkg, app, title, text, ts}), or null if it was already dealt with. */
+    static JSONObject find(Context c, String id) {
+        if (id == null) return null;
+        synchronized (LOCK) {
+            JSONArray a = read(c, "items");
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject o = a.optJSONObject(i);
+                if (o != null && id.equals(o.optString("id"))) return o;
+            }
+            return null;
         }
     }
 
@@ -139,10 +158,10 @@ final class Capture {
 
     /** Forgets handled alerts (saved, skipped or dismissed in Orbit). Their ids are remembered so a re-read of the shade does not bring them back. */
     static void drop(Context c, String idsJson) {
+        Set<String> set = new HashSet<String>();
         synchronized (LOCK) {
             try {
                 JSONArray ids = new JSONArray(idsJson), old = read(c, "items"), next = new JSONArray(), gone = read(c, "gone");
-                Set<String> set = new HashSet<String>();
                 for (int i = 0; i < ids.length(); i++) set.add(ids.optString(i));
                 for (int i = 0; i < old.length(); i++) {
                     JSONObject o = old.optJSONObject(i);
@@ -155,10 +174,12 @@ final class Capture {
                 // bad payload
             }
         }
+        Overlay.forget(c, set); // what you chose on the popup for these alerts, and any popup still scheduled for them, goes too
     }
 
     static void clear(Context c) {
-        synchronized (LOCK) { p(c).edit().putString("items", "[]").apply(); }
+        synchronized (LOCK) { p(c).edit().putString("items", "[]").putString("ov_choices", "[]").apply(); }
+        Overlay.cancelAll(c);
     }
 
     static String status(Context c) {

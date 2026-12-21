@@ -1,10 +1,12 @@
 export class HttpError extends Error {
-  constructor(status, message, code = null, headers = null) {
+  // details: optional plain data the client may act on (for example the exact headroom left when a loan limit refuses a request)
+  constructor(status, message, code = null, headers = null, details = null) {
     super(message);
     this.name = 'HttpError';
     this.status = status;
     this.code = code;
     this.headers = headers;
+    this.details = details;
   }
 }
 export const badRequest = (m, code = 'bad_request') => new HttpError(400, m, code);

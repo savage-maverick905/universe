@@ -62,3 +62,21 @@ dialog h3 { margin-top: 1.25rem; }
 .img-del:hover { background: var(--bad); border-color: var(--bad); }
 .up-status { margin: .5rem 0 0; font-size: .8125rem; color: var(--dim); min-height: 1.2em; }
 .up-status.bad { color: var(--bad-text); }
+
+/* =====================================================================================================================
+   Inventory on the Obsidian design system: clean item cards, filter chips, hierarchy lists, photo gallery.
+   ===================================================================================================================== */
+.list { border-radius: var(--r); border: 1px solid var(--hairline); background: linear-gradient(180deg, rgba(255,255,255,.035), transparent 50%), var(--card); box-shadow: var(--shadow-1); overflow: hidden; }
+.item { min-height: 4rem; border-top: 1px solid var(--hairline); transition: background-color var(--dur); }
+@media (hover: hover) { .item:hover { background: rgba(255,255,255,.03); } }
+.item b { letter-spacing: -.012em; } .item small { color: var(--mute); }
+.thumb { border-radius: 12px; box-shadow: 0 1px 0 rgba(255,255,255,.12) inset; }
+.search { border-radius: 14px; background: var(--bg2); border: 1px solid var(--line-strong); }
+.search input:focus { box-shadow: none; }
+.search:focus-within { border-color: var(--orange); box-shadow: 0 0 0 3px var(--orange-soft); }
+.count { font-variant-numeric: tabular-nums; color: var(--mute); }
+.manage li { border-top-color: var(--hairline); }
+.imgs { gap: .6rem; } .imgs img, .img-tile { border-radius: 14px; border: 1px solid var(--hairline); box-shadow: var(--shadow-1); }
+.img-del { min-width: var(--touch); min-height: var(--touch); }
+.kv dt { color: var(--mute); font-size: var(--fs-xs); font-weight: 650; letter-spacing: .06em; text-transform: uppercase; }
+.up-status.bad { color: var(--danger-text); }

@@ -75,3 +75,16 @@
   .bd-insptoggle{position:absolute;right:10px;bottom:calc(66px + env(safe-area-inset-bottom,0px));z-index:11;display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 14px;border-radius:99px;border:1px solid var(--line-strong);background:var(--card);color:var(--text);font:600 13px var(--font);box-shadow:0 6px 18px rgba(0,0,0,.5)}.bd-insptoggle[hidden]{display:none}.bd.insp-open .bd-insptoggle{bottom:calc(68px + 48%)}
   .bd-minimap{left:8px;right:auto;bottom:calc(66px + env(safe-area-inset-bottom,0px));padding:2px}.bd-mini{width:110px;height:72px}.bd-zoomfab{display:none}.bd-panel{left:8px;right:8px;width:auto;top:64px}.bd-banner{left:8px;right:8px;transform:none;flex-wrap:wrap}.bd-irow{grid-template-columns:64px 1fr}.bd-btn{min-height:40px}.bd-btn.sm{min-height:36px}.bd.presenting .bd-pres{bottom:calc(14px + env(safe-area-inset-bottom,0px))}}
 @media(prefers-reduced-motion:reduce){.bd-insp,.bd-pbar{transition:none}.bd-it.flash{animation:none}}
+
+/* =====================================================================================================================
+   Boards on the Obsidian design system: a polished toolbar and inspector, crisp cards on the canvas.
+   ===================================================================================================================== */
+.bd { border: 1px solid var(--hairline); border-radius: var(--r); overflow: hidden; }
+.bd.focus { border-radius: 0; border: 0; }
+.bd-card { border: 1px solid var(--hairline); border-radius: 13px; box-shadow: var(--shadow-1); }
+.bd-ctitle { letter-spacing: -.012em; }
+.bd-badge { border-radius: 999px; font-variant-numeric: tabular-nums; }
+.bd-it.editing { outline: 2px solid var(--orange); outline-offset: 2px; }
+.bd-it.flash { box-shadow: 0 0 0 4px var(--orange-soft); }
+.bd-tbl-wrap { border: 1px solid var(--hairline); border-radius: 10px; }
+.bd-pin { filter: drop-shadow(0 2px 6px rgba(0,0,0,.5)); }

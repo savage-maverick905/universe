@@ -134,7 +134,7 @@ async function handle(req, res, s, router) {
   } catch (e) {
     if (e instanceof HttpError) {
       if (e.status === 413) res.setHeader('Connection', 'close');
-      return sendJson(res, e.status, { error: { code: e.code, message: e.message } }, e.headers || {});
+      return sendJson(res, e.status, { error: { code: e.code, message: e.message, ...(e.details ? { details: e.details } : {}) } }, e.headers || {});
     }
     s.log.error?.('Unhandled error:', e);
     sendJson(res, 500, { error: { code: 'internal_error', message: 'Internal server error' } });

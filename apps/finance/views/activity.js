@@ -1,5 +1,5 @@
 import { h, api, toast } from '../lib/api.js';
-import { S, txnSheet, confirmSheet, emptyState, field, select, accountOptions, categoryOptions, acctName, catPath } from '../lib/forms.js';
+import { S, txnSheet, confirmSheet, emptyState, field, select, accountOptions, categoryOptions, acctName, catPath, setAsideOf } from '../lib/forms.js';
 import { money, day, TYPE_LABEL } from '../lib/fmt.js';
 import { txnRow } from './home.js';
 import { dialog, closer } from '/shared/ui.js';
@@ -35,14 +35,14 @@ export async function render({ frame, goto, rest, openAdd }) {
 
   async function detail(id) {
     let r; try { r = await api('GET', `/transactions/${id}`); } catch (e) { toast(e.message); return; }
-    const t = r.transaction, voided = t.status === 'voided', rows = [['Type', TYPE_LABEL[t.type]], ['Amount', money(t.amountMinor, t.currency)], ['Account', acctName(t.accountId)], t.toAccountId ? ['To', `${acctName(t.toAccountId)} (${money(t.toAmountMinor, t.toCurrency)})`] : null, t.feeMinor ? ['Fee', money(t.feeMinor, t.currency)] : null,
+    const t = r.transaction, voided = t.status === 'voided', rows = [['Type', TYPE_LABEL[t.type]], ['Amount', money(t.amountMinor, t.currency)], ['Account', acctName(t.accountId)], t.setAsideId ? ['Paid from Set Aside', setAsideOf(t.setAsideId)?.name || 'A Set Aside that no longer exists'] : null, t.toAccountId ? ['To', `${acctName(t.toAccountId)} (${money(t.toAmountMinor, t.toCurrency)})`] : null, t.feeMinor ? ['Fee', money(t.feeMinor, t.currency)] : null,
       t.categoryPath ? ['Category', t.categoryPath] : null, t.counterparty ? ['Payee', t.counterparty] : null, ['Date', `${t.localDate} (${new Date(t.occurredAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})`], t.description ? ['Description', t.description] : null,
       t.tags?.length ? ['Tags', t.tags.join(', ')] : null, t.notes ? ['Notes', t.notes] : null, ['Source', t.source], ['Created', new Date(t.createdAt).toLocaleString()], ['Updated', `${new Date(t.updatedAt).toLocaleString()} (edit ${t.version})`], voided ? ['Voided', t.voidReason || 'yes'] : null].filter(Boolean);
     const acts = voided ? [h('button', { class: 'btn ghost danger', onclick: () => confirmSheet({ title: 'Delete permanently?', message: 'This removes the voided transaction for good.', confirmLabel: 'Delete', danger: true, onConfirm: async () => { await api('DELETE', `/transactions/${id}`, { confirm: true }); d.close(); toast('Deleted'); load(true); } }) }, icon('trash'), 'Delete')] :
       [t.type === 'expense' ? h('button', { class: 'btn ghost', onclick: () => { d.close(); txnSheet({ preset: { type: 'refund', refundOf: t.id, accountId: t.accountId, amount: '' }, onDone: () => load(true) }); } }, 'Refund') : null,
         t.debtId ? null : h('button', { class: 'btn ghost', onclick: () => { d.close(); txnSheet({ txn: t, onDone: () => load(true) }); } }, icon('pencil'), 'Edit'),
         h('button', { class: 'btn ghost danger', onclick: () => { const why = h('input', { type: 'text', placeholder: 'Reason (optional)', maxlength: 200 }); confirmSheet({ title: 'Void this transaction?', message: 'It will stop counting in balances and reports. You can delete it permanently afterwards. Its history is kept.', confirmLabel: 'Void', danger: true, extra: why, onConfirm: async () => { await api('POST', `/transactions/${id}/void`, { confirm: true, reason: why.value, expectedVersion: t.version }); d.close(); toast('Voided'); load(true); } }); } }, 'Void')].filter(Boolean);
-    const d = dialog(voided ? 'Voided transaction' : 'Transaction', h('dl', { class: 'dl' }, rows.map(([k, v]) => [h('dt', {}, k), h('dd', {}, String(v))]).flat()),
+    const d = dialog(voided ? 'Voided transaction' : 'Transaction', h('dl', { class: 'dl' }, rows.filter(Boolean).map(([k, v]) => [h('dt', {}, k), h('dd', {}, String(v))]).flat()),
       r.history.length ? h('details', {}, h('summary', {}, 'History'), r.history.map((x) => h('p', { class: 'sub' }, `${new Date(x.at).toLocaleString()} · ${x.action.replace('transaction.', '')} (${x.source})`))) : null,
       h('div', { class: 'actions row' }, closer('Close'), ...acts));
   }

@@ -20,3 +20,37 @@ export function debtHistory(debt, txns) {
 }
 export const repaymentType = (debt) => (debt.direction === 'lent' ? 'repay_in' : 'repay_out');
 export const fundingType = (debt) => (debt.direction === 'lent' ? 'loan_out' : 'loan_in');
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Monthly loan limit: live tracking. Pure maths over finance_debts + finance_transactions; the stored limit supplies only the two caps.
+// ---------------------------------------------------------------------------------------------------------------------
+export const WARN_AT = 80, EXCEEDED_AT = 100;
+export const limitStateOf = (percent) => (percent >= EXCEEDED_AT ? 'exceeded' : percent >= WARN_AT ? 'warning' : 'ok');
+const percentOf = (used, max) => (max > 0 ? Math.min(999, Math.round((used / max) * 100)) : EXCEEDED_AT); // a cap of zero means no room at all
+const worst = (...states) => (states.includes('exceeded') ? 'exceeded' : states.includes('warning') ? 'warning' : 'ok');
+
+// limit: { month: 'YYYY-MM', currency, maxOwedMinor, maxBorrowMonthlyMinor }
+export function loanLimitStatus(limit, debts, txns, today) {
+  const borrowed = debts.filter((d) => d.direction === 'borrowed' && d.currency === limit.currency);
+  let currentOwed = 0;
+  for (const d of borrowed) { if (d.archived) continue; const st = debtState(d, txns, today); if (st.status === 'open') currentOwed += st.outstandingMinor; }
+  // Money borrowed THIS calendar month counts even if it was already repaid or the debt was archived: the cap is on new borrowing.
+  const borrowedThisMonth = borrowed.filter((d) => String(d.startDate || '').slice(0, 7) === limit.month).reduce((t, d) => t + d.principalMinor, 0);
+  const owedPercent = percentOf(currentOwed, limit.maxOwedMinor), monthlyPercent = percentOf(borrowedThisMonth, limit.maxBorrowMonthlyMinor);
+  const owedState = limitStateOf(owedPercent), monthlyState = limitStateOf(monthlyPercent);
+  return { month: limit.month, currency: limit.currency, currentOwedMinor: currentOwed, borrowedThisMonthMinor: borrowedThisMonth,
+    remainingOwedHeadroomMinor: Math.max(0, limit.maxOwedMinor - currentOwed), remainingMonthlyBorrowHeadroomMinor: Math.max(0, limit.maxBorrowMonthlyMinor - borrowedThisMonth),
+    owedUtilizationPercent: owedPercent, monthlyUtilizationPercent: monthlyPercent, owedState, monthlyState, state: worst(owedState, monthlyState),
+    noRoom: limit.maxOwedMinor <= 0 || limit.maxBorrowMonthlyMinor <= 0 };
+}
+
+// Would a NEW borrowed loan of principalMinor starting in startMonth break either cap? The monthly cap only applies to loans that start in the
+// limit's own month (an older loan being written down adds to what you owe, not to this month's borrowing).
+export function evaluateNewLoan(limit, status, principalMinor, startMonth) {
+  const overOwed = status.currentOwedMinor + principalMinor > limit.maxOwedMinor;
+  const overMonthly = startMonth === limit.month && status.borrowedThisMonthMinor + principalMinor > limit.maxBorrowMonthlyMinor;
+  const afterOwed = percentOf(status.currentOwedMinor + principalMinor, limit.maxOwedMinor), afterMonthly = startMonth === limit.month ? percentOf(status.borrowedThisMonthMinor + principalMinor, limit.maxBorrowMonthlyMinor) : status.monthlyUtilizationPercent;
+  const reasons = [...(overOwed ? ['max_owed'] : []), ...(overMonthly ? ['max_borrow_monthly'] : [])];
+  return { exceeds: reasons.length > 0, reasons, requestedMinor: principalMinor, afterOwedPercent: afterOwed, afterMonthlyPercent: afterMonthly, afterState: worst(limitStateOf(afterOwed), limitStateOf(afterMonthly)),
+    remainingOwedHeadroomMinor: status.remainingOwedHeadroomMinor, remainingMonthlyBorrowHeadroomMinor: status.remainingMonthlyBorrowHeadroomMinor };
+}

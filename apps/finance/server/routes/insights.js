@@ -3,7 +3,7 @@ import { v } from '../../../../shared/validate.js';
 import { badRequest } from '../../../../shared/errors.js';
 import { HttpError } from '../../../../shared/errors.js';
 import { todayIn, namedRange, bucketKey, RANGE_NAMES, addDays } from '../dates.js';
-import { accountBalances, summarize, categoryBreakdown, trend, countsInTotal } from '../ledger.js';
+import { accountBalances, summarize, categoryBreakdown, trend, countsInTotal, accountAvailability, spendIndex, setAsideState } from '../ledger.js';
 import { budgetStatus } from '../budgets.js';
 import { debtState } from '../debts.js';
 import { goalProgress, dueOccurrences } from '../planning.js';
@@ -30,8 +30,12 @@ export function insightRoutes({ router, s, store, pins, guard, P }) {
   router.add('GET', `${P}/dashboard`, use(async ({ user, query }) => {
     const c = await scope(user, query), { st, accounts, txns, cats, today, range, accountIds } = c;
     const sel = accountIds ? accounts.filter((a) => accountIds.includes(a.id)) : accounts.filter((a) => !a.archived && countsInTotal(a));
-    const bal = accountBalances(accounts, txns), totals = {};
-    for (const a of sel) totals[a.currency] = (totals[a.currency] || 0) + (bal.get(a.id) || 0);
+    const bal = accountBalances(accounts, txns), totals = {}, available = {}, setAsideTotals = {}, sas = await all(col.setAsides, user.id), idx = spendIndex(txns);
+    for (const a of sel) {
+      const av = accountAvailability(bal.get(a.id) || 0, a.id, sas, idx);
+      totals[a.currency] = (totals[a.currency] || 0) + av.balanceMinor; available[a.currency] = (available[a.currency] || 0) + av.availableMinor;
+      const t = (setAsideTotals[a.currency] ??= { lockedMinor: 0, countedMinor: 0, count: 0 }); t.lockedMinor += av.setAsideMinor; t.countedMinor += av.countedMinor; t.count += av.setAsideCount;
+    }
     const summary = summarize(txns, { range, accountIds: accountIds || accounts.map((a) => a.id) });
     const live = (await all(col.budgets, user.id)).filter((b) => !b.archived), bm = byId(cats);
     const budgets = live.map((b) => ({ id: b.id, categoryPath: b.categoryId ? pathOf(bm, b.categoryId) : 'All spending', currency: b.currency, ...budgetStatus(b, txns, cats, today, st.weekStartsOn) })).sort((a, b) => b.percent - a.percent).slice(0, 4);
@@ -39,7 +43,9 @@ export function insightRoutes({ router, s, store, pins, guard, P }) {
     const open = debts.filter((d) => !d.archived).map((d) => ({ d, s: debtState(d, txns, today) })).filter((x) => x.s.status === 'open');
     const debtTotals = {}; for (const { d, s: x } of open) { const t = (debtTotals[d.currency] ??= { owedToYouMinor: 0, youOweMinor: 0, overdue: 0 }); t[d.direction === 'lent' ? 'owedToYouMinor' : 'youOweMinor'] += x.outstandingMinor; if (x.overdue) t.overdue++; }
     const recent = txns.filter((t) => t.status !== 'voided').sort((a, b) => (`${a.localDate}|${a.occurredAt}` < `${b.localDate}|${b.occurredAt}` ? 1 : -1)).slice(0, 8).map((t) => ({ ...strip(t), categoryPath: pathOf(bm, t.categoryId) }));
-    return { range: { ...range, name: c.rangeName }, today, totalBalances: totals, summary, budgets, debts: debtTotals,
+    const accNames = new Map(accounts.map((a) => [a.id, a.name]));
+    const setAsides = sas.filter((x) => x.status === 'active' && sel.some((a) => a.id === x.parentAccountId)).slice(0, 5).map((x) => ({ id: x.id, name: x.name, parentAccountId: x.parentAccountId, parentName: accNames.get(x.parentAccountId) || '', currency: x.currency, includeInBalance: x.includeInBalance, remainingMinor: Math.max(0, setAsideState(x, idx).remainingMinor), earmarkedMinor: setAsideState(x, idx).earmarkedMinor }));
+    return { range: { ...range, name: c.rangeName }, today, totalBalances: totals, availableBalances: available, setAsideTotals, setAsides, summary, budgets, debts: debtTotals,
       goals: goals.filter((g) => !g.archived).slice(0, 4).map((g) => ({ id: g.id, name: g.name, currency: g.currency, targetMinor: g.targetMinor, ...goalProgress(g, txns, today) })),
       upcoming: rules.filter((r) => !r.archived).flatMap((r) => dueOccurrences(r, today, { horizonDays: r.reminderDays ?? 7, max: 3 }).map((o) => ({ ...o, name: r.name, amountMinor: r.amountMinor, currency: r.currency, type: r.type }))).sort((a, b) => a.dueDate.localeCompare(b.dueDate)).slice(0, 5),
       recent, coverage: counts(txns) };

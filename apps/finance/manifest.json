@@ -33,7 +33,9 @@
     "finance_security",
     "finance_idempotency",
     "finance_audit",
-    "finance_chats"
+    "finance_chats",
+    "finance_set_asides",
+    "finance_loan_limits"
   ],
   "widgets": [
     {

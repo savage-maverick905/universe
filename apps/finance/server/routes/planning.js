@@ -87,7 +87,7 @@ export function planningRoutes({ router, s, store, txn, guard, P }) {
   })));
 
   // ===================== debts =====================
-  const DEBT = ['direction', 'counterparty', 'amount', 'currency', 'startDate', 'dueDate', 'notes', 'accountId', 'noCashMovement', 'idempotencyKey'];
+  const DEBT = ['direction', 'counterparty', 'amount', 'currency', 'startDate', 'dueDate', 'notes', 'accountId', 'noCashMovement', 'idempotencyKey', 'overrideLimit'];
   async function debtViews(user, { includeAll = false } = {}) {
     const [st, debts, txns] = await Promise.all([col.settings.get(user.id), all(col.debts, user.id), all(col.txns, user.id)]);
     const today = todayIn(st.timezone);
@@ -110,8 +110,8 @@ export function planningRoutes({ router, s, store, txn, guard, P }) {
     const startDate = b.startDate ? date(b.startDate, 'startDate') : todayIn(st.timezone), dueDate = b.dueDate ? date(b.dueDate, 'dueDate') : null;
     if (dueDate && dueDate < startDate) throw badRequest('The due date is before the start date');
     const key = typeof b.idempotencyKey === 'string' ? b.idempotencyKey : null; if (!key || key.length < 8) throw badRequest('idempotencyKey is required', 'idempotency_required');
-    const r = await debtOps.createDebt(user, { direction, counterparty, principalMinor, currency, startDate, dueDate, notes: v.string(b.notes ?? '', 'notes', { max: 500 }), accountId: acct?.id, noCash, key });
-    return reply(r.replayed ? 200 : 201, { debt: strip(r.debt), replayed: r.replayed });
+    const r = await debtOps.createDebt(user, { direction, counterparty, principalMinor, currency, startDate, dueDate, notes: v.string(b.notes ?? '', 'notes', { max: 500 }), accountId: acct?.id, noCash, key, overrideLimit: b.overrideLimit === true });
+    return reply(r.replayed ? 200 : 201, { debt: strip(r.debt), replayed: r.replayed, ...(r.limitWarning ? { limitWarning: r.limitWarning } : {}) });
   }));
   router.add('PATCH', `${P}/debts/:id`, use(async ({ user, params, body }) => {
     const b = allowKeys(v.object(body), ['counterparty', 'dueDate', 'notes']), f = {};

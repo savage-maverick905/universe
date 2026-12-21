@@ -2,7 +2,7 @@
 // Paste your notes, choose a PDF / Excel / CSV statement, or start with blank rows; check every row, then save them all together. The server re-checks each row with the
 // same rules as adding one at a time, adds up the totals, and saves everything or nothing. Nothing here does money maths.
 import { h, api, toast, newKey } from '../lib/api.js';
-import { S, field, select, accountOptions, categoryOptions, catPath } from '../lib/forms.js';
+import { S, field, select, accountOptions, categoryOptions, catPath, setAsideOf, defaultCurrency } from '../lib/forms.js';
 import { money, day } from '../lib/fmt.js';
 import { dialog, closer } from '/shared/ui.js';
 import { icon } from '/shared/icons.js';
@@ -16,30 +16,30 @@ const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 // from / to: an optional quiet stretch to fill in (from the Home card). notices: start from the alerts the Android app kept (OPay, PalmPay, Moniepoint...).
 // onDone() runs after a successful save.
 export function bulkSheet({ from = '', to = '', notices = false, onDone = () => {} } = {}) {
-  const rows = []; let skippedLines = [], notes = [], fromFile = false, perRow = false, checks = [], ignoredIds = [], batch = newKey(), seq = 0, timer = null, last = null, list, summary, fill, save;
+  const rows = []; let skippedLines = [], notes = [], fromFile = false, perRow = false, checks = [], loans = [], ignoredIds = [], batch = newKey(), seq = 0, timer = null, last = null, list, summary, fill, save;
   const dismissed = new Set(), body = h('div', {}), err = h('p', { class: 'err', role: 'alert' });
   const acctSel = select(accountOptions(), S.accounts.find((a) => !a.archived)?.id, { 'data-sheet': '' });
   const d = dialog('Add many transactions', body);
-  const newRow = (x = {}) => ({ date: x.date || S.today, type: x.type || 'expense', amount: x.amount || '', description: x.description || '', categoryId: '', skip: false, dupDecided: false, errors: [], dup: '', sugg: null, offer: null, unsure: !!x.uncertain, accountId: x.accountId || '', toAccountId: x.toAccountId || '', ids: x.ids || [], notes: x.notes || '', hint: x.accountHint || '', fromApp: x.fromApp || '', toApp: x.toApp || '', el: null, status: null, sel: null });
+  const newRow = (x = {}) => ({ date: x.date || S.today, type: x.type || 'expense', amount: x.amount || '', description: x.description || '', categoryId: '', skip: false, dupDecided: false, errors: [], dup: '', sugg: null, offer: null, unsure: !!x.uncertain, accountId: x.accountId || '', toAccountId: x.toAccountId || '', ids: x.ids || [], notes: x.notes || '', hint: x.accountHint || '', fromApp: x.fromApp || '', setAsideId: x.setAsideId || '', toApp: x.toApp || '', el: null, status: null, sel: null });
 
   // ---------- from your bank / wallet alerts (Android app only) ----------
-  const rowFromDraft = (x) => newRow({ date: x.date, type: x.type, amount: x.amount, description: x.description, notes: x.notes, ids: x.ids, accountHint: x.accountHint,
-    accountId: x.type === 'transfer' ? accountForApp(x.fromApp, S.accounts) : accountForApp(x.app, S.accounts), toAccountId: x.type === 'transfer' ? accountForApp(x.toApp, S.accounts) : '', fromApp: x.fromApp, toApp: x.toApp });
+  const rowFromDraft = (x) => newRow({ date: x.date, type: x.type, amount: x.amount, description: x.description, notes: x.notes, ids: x.ids, accountHint: x.accountHint, setAsideId: x.setAsideId,
+    accountId: x.setAsideAccountId || (x.type === 'transfer' ? accountForApp(x.fromApp, S.accounts) : accountForApp(x.app, S.accounts)), toAccountId: x.type === 'transfer' ? accountForApp(x.toApp, S.accounts) : '', fromApp: x.fromApp, toApp: x.toApp });
   function startNotices() {
-    const p = pending(); ignoredIds = p.ignored; checks = p.checks.map((c) => ({ ...c }));
-    if (!p.rows.length && !p.checks.length) {
+    const p = pending(S.setAsides); ignoredIds = p.ignored; checks = p.checks.map((c) => ({ ...c })); loans = p.loans.map((l) => ({ ...l }));
+    if (!p.rows.length && !p.checks.length && !p.loans.length) {
       captureDrop(p.ignored);
       body.replaceChildren(h('p', { class: 'sub' }, 'Nothing new was detected. When OPay, PalmPay or Moniepoint send you a transaction alert it waits here until you review it.'), h('div', { class: 'actions row' }, closer('Close'), h('button', { class: 'btn ghost', type: 'button', onclick: intro }, 'Add another way')));
       return;
     }
     rows.splice(0, rows.length, ...p.rows.map(rowFromDraft)); skippedLines = []; fromFile = false; perRow = true;
-    notes = [`${plural(p.rows.length, 'transaction')} found in your alerts. Pick the account and category of each, then save. Anything you leave here stays pending.`]; review();
+    notes = [`${plural(p.rows.length, 'transaction')} found in your alerts. Pick the account and category of each, then save. Anything you leave here stays pending.`, ...(p.rows.some((r) => r.setAsideId) ? ['Rows marked with a Set Aside are paid from it.'] : [])]; review();
   }
 
   // ---------- step 1: paste or start blank ----------
   function intro() {
     perRow = false; checks = []; ignoredIds = [];
-    const waiting = captureSupported() ? pending().count : 0;
+    const waiting = captureSupported() ? pending(S.setAsides).count : 0;
     const dateIn = h('input', { type: 'date', value: from || S.today }), ta = h('textarea', { rows: 9, spellcheck: 'false', 'aria-label': 'Your notes', placeholder: 'Nov 3\nBolt 2500\nShoprite groceries 18,400\n+Salary 150000\n12/11 data 3k' });
     const read = () => {
       err.textContent = '';
@@ -76,7 +76,7 @@ export function bulkSheet({ from = '', to = '', notices = false, onDone = () => 
   // ---------- step 2: review ----------
   const included = () => rows.filter((r) => !r.skip && (r.amount.trim() || r.description.trim()));
   const payload = (r) => ({ date: r.date, type: r.type, amount: r.amount, description: r.description, ...(r.type !== 'transfer' && r.categoryId ? { categoryId: r.categoryId } : {}),
-    ...(perRow ? { accountId: r.accountId } : {}), ...(r.type === 'transfer' ? { toAccountId: r.toAccountId } : {}), ...(r.notes ? { notes: r.notes } : {}) });
+    ...(perRow ? { accountId: r.accountId } : {}), ...(r.type === 'transfer' ? { toAccountId: r.toAccountId } : {}), ...(r.type === 'expense' && r.setAsideId ? { setAsideId: r.setAsideId } : {}), ...(r.notes ? { notes: r.notes } : {}) });
   const top = () => (perRow ? {} : { accountId: acctSel.value }); // alert rows each carry their own account; a row with none is refused, never put in a default one
   function review() {
     err.textContent = '';
@@ -88,12 +88,46 @@ export function bulkSheet({ from = '', to = '', notices = false, onDone = () => 
       perRow ? null : field('Account for all rows', acctSel),
       notes.length ? h('p', { class: 'fine' }, notes.join(' ')) : null,
       skippedLines.length ? h('details', { class: 'bulk-skipped' }, h('summary', {}, fromFile ? `${plural(skippedLines.length, 'line')} could not be read as a transaction and ${skippedLines.length === 1 ? 'was' : 'were'} left out` : `${plural(skippedLines.length, 'line')} had no amount and ${skippedLines.length === 1 ? 'was' : 'were'} left out`), skippedLines.map((l) => h('p', { class: 'fine' }, l))) : null,
-      checkPile(),
+      checkPile(), loanPile(),
       summary, h('div', { class: 'row bulk-tools' }, fill, h('button', { class: 'btn ghost small', type: 'button', onclick: (e) => { const on = list.classList.toggle('only-loose'); e.currentTarget.textContent = on ? 'Show all rows' : 'Only rows without a category'; } }, 'Only rows without a category')), list,
       h('div', { class: 'row' }, h('button', { class: 'btn ghost small', type: 'button', onclick: () => { const r = addRow(); r.el.querySelector('input[type=text]')?.focus(); } }, icon('plus'), 'Add row')),
       err, h('div', { class: 'actions row' }, h('button', { class: 'btn ghost', type: 'button', onclick: () => { clearTimeout(timer); seq++; intro(); } }, 'Back'), save));
     touch();
   }
+  // Alerts you marked as a loan or debt on the phone. They are recorded as debts (never as plain transactions), one at a time, after you confirm who and which account.
+  const LOAN_LABEL = { borrowed: 'I borrowed this', lent: 'I lent this', repayment: 'A loan repayment' };
+  function loanPile() {
+    if (!loans.length) return null;
+    const box = h('div', { class: 'bulk-checks bulk-loans' });
+    const card = (l) => {
+      const who = h('input', { type: 'text', maxlength: 100, value: l.counterparty || '', placeholder: l.kind === 'repayment' ? 'Optional' : 'Who?', 'aria-label': 'Person' }), msg = h('p', { class: 'err', role: 'alert' });
+      const account = select(accountOptions({ blank: 'Choose account' }), accountForApp(l.app, S.accounts), { 'aria-label': 'Account' });
+      const debtSel = h('div', {}); let debts = [], debtPick = null;
+      if (l.kind === 'repayment') api('GET', '/debts').then((r) => {
+        debts = (r.debts || []).filter((x) => x.status === 'open' && x.direction === (l.direction === 'in' ? 'lent' : 'borrowed'));
+        debtPick = select([{ value: '', label: debts.length ? 'Which loan?' : 'No open loan to repay' }, ...debts.map((x) => ({ value: x.id, label: `${x.counterparty} · ${money(x.outstandingMinor, x.currency)} left` }))], '', { 'aria-label': 'Loan' });
+        debtSel.replaceChildren(field(l.direction === 'in' ? 'Who paid you back' : 'Which loan you paid', debtPick));
+      }).catch(() => {});
+      const finish = () => { captureDrop(l.ids); loans.splice(loans.indexOf(l), 1); toast('Recorded'); draw(); onDone?.(); };
+      const record = async (override = false) => {
+        msg.textContent = ''; const key = `${l.ids.join('-')}-${l.kind}`.replace(/[^A-Za-z0-9_-]/g, '-').slice(0, 80).padEnd(8, '0'); // same alert + same choice = same key, so a double tap never records twice
+        try {
+          if (l.kind === 'repayment') { if (!debtPick?.value) { msg.textContent = 'Choose which loan this repays.'; return; } await api('POST', `/debts/${debtPick.value}/repayments`, { amount: l.amount, accountId: account.value, date: l.date, idempotencyKey: `loan-${key}` }); }
+          else await api('POST', '/debts', { direction: l.kind, counterparty: who.value, amount: l.amount, accountId: account.value, startDate: l.date, idempotencyKey: `loan-${key}`, ...(override ? { overrideLimit: true } : {}) });
+          finish();
+        } catch (x) {
+          msg.textContent = x.message;
+          if (x.code === 'loan_limit_exceeded' && x.details?.overrideAllowed) msg.append(' ', h('button', { type: 'button', class: 'bulk-link', onclick: () => record(true) }, 'Borrow anyway'));
+        }
+      };
+      return h('div', { class: 'bulk-check' }, h('p', {}, h('b', {}, LOAN_LABEL[l.kind]), ` · ${defaultCurrency()} ${l.amount} · ${l.appLabel} · ${l.date}`), l.kind === 'repayment' ? debtSel : field('Person', who), field('Account', account), msg,
+        h('div', { class: 'row' }, h('button', { class: 'btn small', type: 'button', onclick: () => record() }, 'Record'),
+          h('button', { class: 'btn ghost small', type: 'button', onclick: () => { l.ids.forEach((i) => dismissed.add(i)); captureDrop(l.ids); loans.splice(loans.indexOf(l), 1); draw(); } }, 'Dismiss')));
+    };
+    const draw = () => box.replaceChildren(h('p', { class: 'bulk-sum' }, loans.length ? `${plural(loans.length, 'loan or debt alert')} to record` : 'Loans recorded'), ...loans.map(card));
+    draw(); return box;
+  }
+
   function addRow() {
     const r = newRow({ date: rows.at(-1)?.date }); rows.push(r); list.append(rowEl(r)); touch(); return r;
   }
@@ -119,16 +153,18 @@ export function bulkSheet({ from = '', to = '', notices = false, onDone = () => 
     const desc = h('input', { type: 'text', maxlength: 200, value: r.description, placeholder: 'What was it for?', 'aria-label': 'Description' }), catWrap = h('div', {}), status = h('div', { class: 'bulk-status', hidden: '' });
     const kind = h('button', { type: 'button', 'aria-label': 'Money out or in. Tap to switch.' });
     const drawKind = () => { kind.className = `bulk-kind ${r.type}`; kind.textContent = r.type === 'income' ? 'In' : r.type === 'transfer' ? 'Move' : 'Out'; };
-    const acct = (prop, label) => { const s = select(accountOptions({ blank: 'Choose account' }), r[prop] || '', { 'aria-label': label }); s.addEventListener('change', () => { r[prop] = s.value; touch(); }); return s; };
+    const saChip = h('div', { class: 'bulk-setaside' });
+    const drawChip = () => { const sa = r.setAsideId && setAsideOf(r.setAsideId); saChip.replaceChildren(...(sa ? [h('span', { class: 'chip set-aside-chip' }, `Paid from ${sa.name}`), h('button', { type: 'button', class: 'bulk-link', onclick: () => { r.setAsideId = ''; drawChip(); touch(); } }, 'Not from a Set Aside')] : [])); };
+    const acct = (prop, label) => { const s = select(accountOptions({ blank: 'Choose account' }), r[prop] || '', { 'aria-label': label }); s.addEventListener('change', () => { r[prop] = s.value; if (prop === 'accountId' && r.setAsideId && setAsideOf(r.setAsideId)?.parentAccountId !== s.value) { r.setAsideId = ''; saChip.replaceChildren(); } touch(); }); return s; };
     const drawCat = () => { if (r.type === 'transfer') { catWrap.replaceChildren(); return; } const s = select(categoryOptions(r.type), r.categoryId, { 'aria-label': 'Category' }); r.sel = s; s.addEventListener('change', () => { r.categoryId = s.value; r.sugg = r.categoryId ? null : r.sugg; offerSimilar(r); paint(r); touch(); }); catWrap.replaceChildren(s); };
     const edited = () => { r.skip = false; r.dupDecided = false; r.dup = ''; r.errors = []; paint(r); touch(); };
     date.addEventListener('change', () => { r.date = date.value; edited(); }); amt.addEventListener('input', () => { r.amount = amt.value; edited(); }); desc.addEventListener('input', () => { r.description = desc.value; edited(); });
-    kind.addEventListener('click', () => { if (r.type === 'transfer') return; r.type = r.type === 'income' ? 'expense' : 'income'; r.categoryId = ''; r.sugg = null; r.offer = null; r.unsure = false; drawKind(); drawCat(); edited(); });
+    kind.addEventListener('click', () => { if (r.type === 'transfer') return; r.type = r.type === 'income' ? 'expense' : 'income'; if (r.type === 'income') r.setAsideId = ''; r.categoryId = ''; r.sugg = null; r.offer = null; r.unsure = false; drawKind(); drawCat(); edited(); });
     amt.addEventListener('keydown', (e) => { if (e.key !== 'Enter') return; e.preventDefault(); const next = rows[rows.indexOf(r) + 1] || addRow(); next.el.querySelector('input[type=text]')?.focus(); });
     const del = h('button', { type: 'button', class: 'btn ghost small', 'aria-label': 'Remove this row', onclick: () => { r.ids.forEach((i) => dismissed.add(i)); rows.splice(rows.indexOf(r), 1); r.el.remove(); touch(); } }, icon('x'));
-    drawKind(); drawCat();
+    drawKind(); drawCat(); drawChip();
     const accts = !perRow ? null : r.type === 'transfer' ? h('div', { class: 'bulk-accts' }, acct('accountId', 'From account'), h('span', {}, '→'), acct('toAccountId', 'To account')) : h('div', { class: 'bulk-accts' }, acct('accountId', 'Account'));
-    r.el = h('div', { class: 'bulk-row' }, h('div', { class: 'bulk-line' }, date, kind, del), desc, accts, h('div', { class: 'two' }, amt, catWrap), status); r.status = status; paint(r);
+    r.el = h('div', { class: 'bulk-row' }, h('div', { class: 'bulk-line' }, date, kind, del), desc, accts, saChip, h('div', { class: 'two' }, amt, catWrap), status); r.status = status; paint(r);
     return r.el;
   }
   function paint(r) {

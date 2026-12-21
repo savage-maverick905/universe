@@ -81,6 +81,42 @@ public final class Bridge {
         });
     }
 
+    // ---- Orbit: the alert popup that appears over other apps (see Overlay.java, OverlayWindow.java). Orbit APK only. ----
+    /** {supported, permission, enabled, delay, unit: "s"|"m", snoozeMinutes, pending}. permission = Android's "Display over other apps". */
+    @JavascriptInterface
+    public String overlayStatus() { return Capture.supported() ? Overlay.status(act.getApplicationContext()) : "{\"supported\":false}"; }
+
+    /** Opens Android's "Display over other apps" screen for Orbit. */
+    @JavascriptInterface
+    public void overlayOpenSettings() {
+        if (!Capture.supported()) return;
+        act.runOnUiThread(new Runnable() {
+            @Override public void run() {
+                try {
+                    act.startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + act.getPackageName())));
+                } catch (Exception e) {
+                    try { act.startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + act.getPackageName()))); } catch (Exception ignored) { /* nothing more to try */ }
+                }
+            }
+        });
+    }
+
+    /** {enabled, delay, unit, snoozeMinutes}. Numbers outside the allowed range are clamped. */
+    @JavascriptInterface
+    public void overlayConfig(String json) { if (Capture.supported()) Overlay.configure(act.getApplicationContext(), json); }
+
+    /** The Set Asides the popup may offer: [{id, name, parentAccountId, parentName}]. Names only; any other field is dropped. */
+    @JavascriptInterface
+    public void overlaySetAsides(String json) { if (Capture.supported()) Overlay.setLabels(act.getApplicationContext(), json); }
+
+    /** What you chose on the popup, waiting for Orbit: [{id, group, type, setAsideId?, ts}]. */
+    @JavascriptInterface
+    public String overlayPending() { return Capture.supported() ? Overlay.choicesJson(act.getApplicationContext()) : "[]"; }
+
+    /** Forgets popup choices (JSON array of alert ids) once Orbit has dealt with them. */
+    @JavascriptInterface
+    public void overlayClear(String idsJson) { if (Capture.supported()) Overlay.clearChoices(act.getApplicationContext(), idsJson); }
+
     /** Shows a notification: {id, app, title, body, url}. */
     @JavascriptInterface
     public void pushNotice(String json) {

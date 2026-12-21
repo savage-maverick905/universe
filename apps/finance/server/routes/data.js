@@ -4,7 +4,7 @@ import { newId, nowIso } from '../../../../shared/ids.js';
 import { reply } from '../../../../http/http.js';
 import { parseMoney, MoneyError, currencyInfo, CURRENCIES } from '../money.js';
 import { isDateStr, todayIn, namedRange, RANGE_NAMES } from '../dates.js';
-import { accountBalances, accountHistory, queryTransactions, isPosted, countsInTotal } from '../ledger.js';
+import { accountBalances, accountHistory, queryTransactions, isPosted, countsInTotal, accountAvailability, spendIndex } from '../ledger.js';
 import { byId, pathOf, descendantIds, parentProblem, depthOf, KINDS } from '../categories.js';
 
 export const ACCOUNT_KINDS = ['cash', 'bank', 'mobile_money', 'savings', 'wallet', 'credit', 'investment', 'other'];
@@ -31,9 +31,10 @@ export function dataRoutes({ router, s, store, txn, guard, P }) {
   // ===================== accounts =====================
   async function accountView(user, a, bal) { return { ...strip(a), balanceMinor: bal.get(a.id) || 0 }; }
   router.add('GET', `${P}/accounts`, use(async ({ user, query }) => {
-    const [accounts, txns] = await Promise.all([all(col.accounts, user.id), all(col.txns, user.id)]);
-    const bal = accountBalances(accounts, txns), withArchived = query.get('archived') === 'true';
-    return { accounts: accounts.filter((a) => withArchived || !a.archived).sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.name.localeCompare(b.name)).map((a) => ({ ...strip(a), balanceMinor: bal.get(a.id) || 0 })) };
+    const [accounts, txns, sas] = await Promise.all([all(col.accounts, user.id), all(col.txns, user.id), all(col.setAsides, user.id)]);
+    const bal = accountBalances(accounts, txns), withArchived = query.get('archived') === 'true', idx = spendIndex(txns);
+    // balanceMinor is what the ledger says the account holds. availableMinor is that minus the Set Asides that are locked away.
+    return { accounts: accounts.filter((a) => withArchived || !a.archived).sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.name.localeCompare(b.name)).map((a) => ({ ...strip(a), ...accountAvailability(bal.get(a.id) || 0, a.id, sas, idx) })) };
   }));
 
   function parseAccount(b, st, existing) {
@@ -90,7 +91,10 @@ export function dataRoutes({ router, s, store, txn, guard, P }) {
     const a = await own(col.accounts, id, user.id, 'Account'), txns = (await all(col.txns, user.id)).filter((t) => t.accountId === id || t.toAccountId === id);
     return { a, txns, bal: accountBalances([a], txns).get(id) || 0 };
   }
-  router.add('GET', `${P}/accounts/:id`, use(async ({ user, params }) => { const { a, bal } = await accountDetail(user, params.id); return { account: { ...strip(a), balanceMinor: bal } }; }));
+  router.add('GET', `${P}/accounts/:id`, use(async ({ user, params }) => {
+    const { a, bal } = await accountDetail(user, params.id), [sas, txns] = await Promise.all([all(col.setAsides, user.id), all(col.txns, user.id)]);
+    return { account: { ...strip(a), ...accountAvailability(bal, a.id, sas, spendIndex(txns)) } };
+  }));
   router.add('GET', `${P}/accounts/:id/history`, use(async ({ user, params, query }) => {
     const { a, txns } = await accountDetail(user, params.id), hist = accountHistory(a, txns), byTx = new Map(txns.map((t) => [t.id, t]));
     const limit = Math.min(Math.max(parseInt(query.get('limit'), 10) || 50, 1), 200), offset = Math.max(parseInt(query.get('offset'), 10) || 0, 0);
@@ -114,6 +118,7 @@ export function dataRoutes({ router, s, store, txn, guard, P }) {
     router.add('POST', `${P}/accounts/:id/${action}`, use(async ({ user, params }) => storage.transaction(async () => {
       const old = await own(col.accounts, params.id, user.id, 'Account');
       if (archived && (await all(col.accounts, user.id)).some((x) => x.parentId === old.id && !x.archived)) throw conflict('This account still has active sub-accounts. Dissolve them first.', 'has_subaccounts');
+      if (archived && (await all(col.setAsides, user.id)).some((x) => x.parentAccountId === old.id && x.status === 'active')) throw conflict('This account still has active Set Asides. Release them first.', 'has_set_asides');
       const a = await col.accounts.update(old.id, { archived, ...bump(old) });
       await audit(user.id, { action: `account.${action}`, entityType: 'account', entityId: a.id, source: 'manual' });
       return { account: strip(a) };
@@ -126,6 +131,7 @@ export function dataRoutes({ router, s, store, txn, guard, P }) {
     if (!a) throw notFound('Account not found');
     if (a.archived) throw conflict('Already dissolved', 'archived');
     if (accts.some((x) => x.parentId === a.id && !x.archived)) throw conflict('Dissolve its sub-accounts first.', 'has_subaccounts');
+    if ((await all(col.setAsides, user.id)).some((x) => x.parentAccountId === a.id && x.status === 'active')) throw conflict('Release its Set Asides first, so no earmark is left pointing at a closed account.', 'has_set_asides');
     const txns = (await all(col.txns, user.id)).filter((t) => t.accountId === a.id || t.toAccountId === a.id), bal = accountBalances([a], txns).get(a.id) || 0;
     if (bal < 0) throw conflict('This account is below zero. Bring it back to zero before dissolving it.', 'negative_balance');
     let moved = null;
@@ -144,6 +150,7 @@ export function dataRoutes({ router, s, store, txn, guard, P }) {
     const a = await own(col.accounts, params.id, user.id, 'Account');
     const n = (await col.txns.count({ ownerId: user.id, accountId: a.id })) + (await col.txns.count({ ownerId: user.id, toAccountId: a.id }));
     if (n) throw conflict(`This account has ${n} transactions. Archive it instead; its history is kept.`, 'has_transactions');
+    if ((await col.setAsides.count({ ownerId: user.id, parentAccountId: a.id }))) throw conflict('This account has Set Asides (even dissolved ones keep a history). Archive it instead.', 'has_set_asides');
     await col.accounts.delete(a.id); await audit(user.id, { action: 'account.delete', entityType: 'account', entityId: a.id, source: 'manual' });
     return { ok: true };
   })));

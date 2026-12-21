@@ -7,7 +7,8 @@ import { DEFAULT_TZ } from './dates.js';
 
 export const SCHEMA_VERSION = 1;
 const NAMES = { accounts: 'finance_accounts', cats: 'finance_categories', txns: 'finance_transactions', budgets: 'finance_budgets', debts: 'finance_debts',
-  goals: 'finance_goals', recurring: 'finance_recurring', items: 'finance_networth', settings: 'finance_settings', idem: 'finance_idempotency', audit: 'finance_audit', chats: 'finance_chats' };
+  goals: 'finance_goals', recurring: 'finance_recurring', items: 'finance_networth', settings: 'finance_settings', idem: 'finance_idempotency', audit: 'finance_audit', chats: 'finance_chats',
+  setAsides: 'finance_set_asides', loanLimits: 'finance_loan_limits' };
 
 export function makeStore(s) {
   const { storage } = s, col = {};

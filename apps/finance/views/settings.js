@@ -7,6 +7,9 @@ import { api as rootApi, dialog, closer } from '/shared/ui.js';
 import { icon } from '/shared/icons.js';
 import { saveFile } from '/shared/files.js';
 import { captureSupported } from '../lib/capture.js';
+import { overlayPanel } from './capture.js';
+import { pulsarSyncPanel } from './pulsarsync.js';
+import { linkedLibrariesPanel } from '/shared/pulsar-links.js';
 
 const tile = (href, ic, t, s) => h('a', { class: 'tile', href }, icon(ic), h('span', {}, h('b', {}, t), h('small', {}, s)));
 export async function render({ frame, goto, state, page }) {
@@ -33,7 +36,8 @@ async function settings({ frame, goto, state }) {
   const data = h('section', { class: 'panel' }, h('h2', {}, 'Import & backup'), h('p', { class: 'sub' }, 'Your data is stored in your private GitHub repository. Every save is also a commit there, so history exists even beyond these exports.'),
     h('div', { class: 'row' }, h('button', { class: 'btn small', onclick: importSheet }, icon('upload'), 'Import CSV'), h('button', { class: 'btn small ghost', onclick: backup }, icon('download'), 'Download backup'), h('button', { class: 'btn small ghost', onclick: restore }, 'Restore backup')));
   const alertsPanel = !captureSupported() ? null : h('section', { class: 'panel' }, h('h2', {}, 'Bank and wallet alerts'), h('p', { class: 'sub' }, 'Keep OPay, PalmPay and Moniepoint transaction alerts until you review and save them.'), h('button', { class: 'btn small', onclick: async () => (await import('./capture.js')).captureSheet({}) }, 'Set up or manage'));
-  frame('more', h('div', { class: 'page-head' }, h('h1', {}, 'Settings')), h('div', { class: 'settings' }, notifyCard(), alertsPanel, pinPanel, lockPanel, prefs, data, ...accountPanels({ session: state.me, appName: 'Orbit', appId: 'finance', note: 'Your Finance PIN is kept.', onSignOut: () => location.reload() })), h('a', { href: '#/more', class: 'backlink' }, icon('back', 16), 'Back'));
+  const popupPanel = overlayPanel(), syncPanel = await pulsarSyncPanel().catch(() => null);
+  frame('more', h('div', { class: 'page-head' }, h('h1', {}, 'Settings')), h('div', { class: 'settings' }, notifyCard(), alertsPanel, popupPanel, pinPanel, lockPanel, prefs, syncPanel, linkedLibrariesPanel('finance'), data, ...accountPanels({ session: state.me, appName: 'Orbit', appId: 'finance', note: 'Your Finance PIN is kept.', onSignOut: () => location.reload() })), h('a', { href: '#/more', class: 'backlink' }, icon('back', 16), 'Back'));
 }
 async function backup() { try { const b = await api('GET', '/export/backup'); await saveFile(JSON.stringify(b), `orbit-backup-${b.exportedAt.slice(0, 10)}.json`, 'application/json'); toast('Backup downloaded. It contains your financial data: keep it private.'); } catch (e) { toast(e.message); } }
 function restore() {
